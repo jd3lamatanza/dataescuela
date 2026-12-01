@@ -40,6 +40,7 @@ import { AyudaDistrital } from './AyudaDistrital'
 import { ReportesError } from './ReportesError'
 import { PinValidacion } from './PinValidacion'
 import { LegajoDigital } from './LegajoDigital'
+import { BuscarTrayectoria } from './BuscarTrayectoria'
 
 const Pendiente = (titulo: string) => () => (
   <>
@@ -67,6 +68,7 @@ export const PAGES: Record<string, ComponentType> = {
   inicio: Inicio,
   'pin-validacion': () => <AccesoEoeProtegido title="PIN de Validación" Page={PinValidacion} />,
   'legajo-digital': () => <AccesoEoeProtegido title="Legajo Digital" Page={LegajoDigital} />,
+  'buscar-trayectoria': () => <AccesoEoeProtegido title="Buscar Trayectoria" Page={BuscarTrayectoria} />,
   usuarios: Usuarios,
   'usuarios-distrito': Usuarios,
   simulado: Simulado,
