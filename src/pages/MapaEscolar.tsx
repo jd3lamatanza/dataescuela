@@ -8,6 +8,7 @@ import { useAsync } from '../lib/hooks'
 import { colorNivel, coordenadasValidas, filtrarMapa, LOCALIDADES_MAPA, rectangulosSolapados, type EscuelaMapa } from '../lib/mapaEscolar'
 import { Alert, BTN_SECONDARY, FIELD, Lbl, Modal, Spinner } from '../ui/kit'
 import { Icon } from '../ui/Icon'
+import { estiloCategoria, promedioTxt, type Recurso } from '../lib/recursero'
 import './mapaEscolar.css'
 
 async function cargarEscuelas(): Promise<EscuelaMapa[]> {
@@ -34,10 +35,30 @@ function contenidoPopup(e: EscuelaMapa) {
   return div
 }
 
-function Mapa({ escuelas, onErrorMapa }: { escuelas: EscuelaMapa[]; onErrorMapa(): void }) {
+function popupRecurso(r: Recurso, onRecurso: (r: Recurso) => void) {
+  const div = document.createElement('div')
+  const titulo = document.createElement('strong')
+  titulo.textContent = `${estiloCategoria(r.categoria).icono} ${r.nombre}`
+  div.appendChild(titulo)
+  for (const texto of [r.categoria, r.direccion, promedioTxt(r)]) {
+    const linea = document.createElement('div')
+    linea.textContent = texto
+    div.appendChild(linea)
+  }
+  const boton = document.createElement('button')
+  boton.type = 'button'
+  boton.textContent = 'Ver detalle'
+  boton.style.cssText = 'margin-top:6px;font-weight:600;color:#0369a1;text-decoration:underline'
+  boton.addEventListener('click', () => onRecurso(r))
+  div.appendChild(boton)
+  return div
+}
+
+function Mapa({ escuelas, recursos, onRecurso, onErrorMapa }: { escuelas: EscuelaMapa[]; recursos: Recurso[]; onRecurso?(r: Recurso): void; onErrorMapa(): void }) {
   const contenedor = useRef<HTMLDivElement>(null)
   const mapa = useRef<L.Map | null>(null)
   const capa = useRef<L.MarkerClusterGroup | null>(null)
+  const capaRecursos = useRef<L.LayerGroup | null>(null)
   useEffect(() => {
     if (!contenedor.current) return
     const instancia = L.map(contenedor.current).setView([-34.79, -58.64], 11)
@@ -56,6 +77,7 @@ function Mapa({ escuelas, onErrorMapa }: { escuelas: EscuelaMapa[]; onErrorMapa(
       }),
     }).addTo(instancia)
     capa.current = grupos
+    capaRecursos.current = L.layerGroup().addTo(instancia)
     let frame = 0
     const acomodarEtiquetas = () => {
       cancelAnimationFrame(frame)
@@ -90,6 +112,7 @@ function Mapa({ escuelas, onErrorMapa }: { escuelas: EscuelaMapa[]; onErrorMapa(
       instancia.remove()
       mapa.current = null
       capa.current = null
+      capaRecursos.current = null
     }
   }, [])
   useEffect(() => {
@@ -120,10 +143,24 @@ function Mapa({ escuelas, onErrorMapa }: { escuelas: EscuelaMapa[]; onErrorMapa(
     }
     if (puntos.length) mapa.current.fitBounds(L.latLngBounds(puntos), { padding: [40, 40], maxZoom: 15 })
   }, [escuelas])
+  useEffect(() => {
+    const grupo = capaRecursos.current
+    if (!grupo) return
+    grupo.clearLayers()
+    for (const r of recursos) {
+      const e = estiloCategoria(r.categoria)
+      const marcador = L.marker([r.latitud, r.longitud], {
+        title: `${r.nombre} · ${r.categoria}`,
+        icon: L.divIcon({ className: 'mapa-recurso', html: `<span style="background-color:${e.color}">${e.icono}</span>`, iconSize: [30, 30], iconAnchor: [15, 15] }),
+      })
+      if (onRecurso) marcador.bindPopup(popupRecurso(r, onRecurso))
+      grupo.addLayer(marcador)
+    }
+  }, [recursos, onRecurso])
   return <div ref={contenedor} class="mapa-escolar-lienzo" aria-label="Mapa interactivo de escuelas" />
 }
 
-export function MapaEscolar() {
+export function MapaEscolar({ recursos = [], onRecurso }: { recursos?: Recurso[]; onRecurso?(r: Recurso): void } = {}) {
   const { data, error, loading } = useAsync(cargarEscuelas, [])
   const [localidades, setLocalidades] = useState<string[]>([...LOCALIDADES_MAPA])
   const [nivel, setNivel] = useState(''), [modalidad, setModalidad] = useState(''), [busqueda, setBusqueda] = useState('')
@@ -139,8 +176,8 @@ export function MapaEscolar() {
     {errorMapa && <div class="mapa-escolar-aviso"><Alert tone="warning">No se pudieron cargar algunas partes del mapa base. Comprobá tu conexión y recargá la página.</Alert></div>}
     {loading && !data && <Spinner />}
     {data && <div class="mapa-escolar-impresion">
-      <div class="mapa-escolar-encabezado"><strong>DataEscuela v2 · Jefatura Distrital 3 - La Matanza</strong><br />Mapa Escolar · {localidades.join(', ')}{nivel ? ` · ${nivel}` : ''}{modalidad ? ` · ${modalidad}` : ''} · {mapeadas.length} escuelas</div>
-      <Mapa escuelas={filas} onErrorMapa={() => setErrorMapa(true)} />
+      <div class="mapa-escolar-encabezado"><strong>DataEscuela v2 · Jefatura Distrital 3 - La Matanza</strong><br />Recursero · {localidades.join(', ')}{nivel ? ` · ${nivel}` : ''}{modalidad ? ` · ${modalidad}` : ''} · {mapeadas.length} escuelas</div>
+      <Mapa escuelas={filas} recursos={recursos} onRecurso={onRecurso} onErrorMapa={() => setErrorMapa(true)} />
     </div>}
     {data && <>
       <div class="mapa-escolar-acciones">

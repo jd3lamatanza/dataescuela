@@ -32,7 +32,7 @@ import { Estadistica } from './Estadistica'
 import { Configuracion } from './Configuracion'
 import { Mensajes } from './Mensajes'
 import { Acreditacion } from './Acreditacion'
-import { MapaEscolar } from './MapaEscolar'
+import { Recursero } from './Recursero'
 import { CircuitosElectorales, Nudos } from './Nudos'
 import { Disposiciones } from './Disposiciones'
 import { AyudaEscolar } from './AyudaEscolar'
@@ -112,7 +112,7 @@ export const PAGES: Record<string, ComponentType> = {
   configuracion: Configuracion,
   mensajes: Mensajes,
   acreditacion: Acreditacion,
-  'mapa-escolar': MapaEscolar,
+  'mapa-escolar': Recursero,
   articulacion: ArticulacionEscolar,
   areal: ArticulacionSupervision,
   distrito: ArticulacionSupervision,

@@ -42,6 +42,17 @@
   border-radius: 50%;
   box-shadow: 0 1px 5px #0008;
 }
+.mapa-recurso span {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #0008;
+  font-size: 15px;
+  line-height: 1;
+}
 .mapa-escolar-grupo {
   display: grid;
   place-items: center;
@@ -71,3 +82,8 @@
   .mapa-escolar-lienzo { height: 85vh; min-height: 0; border-radius: 0; }
   .mapa-escolar-lienzo .leaflet-control-zoom { display: none; }
 }
+.recursero .mapa-escolar { height: max(320px, calc(100dvh - 190px)); }
+@media (min-width: 1024px) {
+  .recursero .mapa-escolar { height: max(320px, calc(100dvh - 250px)); }
+}
+.selector-ubicacion { height: 260px; width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; z-index: 0; }
