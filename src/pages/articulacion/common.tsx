@@ -58,7 +58,6 @@ export function Exportar({ build, name }: { build: () => Promise<Table>; name: s
 
 export function DestinoFields({ codigo, destino, nombre, onDestino, onNombre }: { codigo: string; destino: string; nombre: string; onDestino(v: string): void; onNombre(v: string): void }) {
   const [q, setQ] = useState('')
-  const [abierto, setAbierto] = useState(false)
   const { data, loading } = useAsync(async () => {
     const r = await supabase.rpc('destinos_posibles', { p_codigo: codigo })
     if (r.error) throw r.error
@@ -68,30 +67,26 @@ export function DestinoFields({ codigo, destino, nombre, onDestino, onNombre }: 
   const n = norm(q.trim())
   const lista = (data ?? []).filter((d) => !n || norm(`${d.clave} ${d.nombre}`).includes(n))
   const actual = destino === OTRA ? 'Otra escuela (carga manual)' : destino ? (data ?? []).find((d) => d.clave === destino) : null
-  const elegir = (v: string) => { onDestino(v); setAbierto(false); setQ('') }
+  const elegir = (v: string) => onDestino(v)
   const opt = 'block w-full min-h-11 px-3 py-2 text-left text-sm hover:bg-sky-50'
   return (
     <>
       <div class="sm:col-span-2">
-        <Lbl label="Escuela destino">
+        <div class="text-sm font-medium text-slate-700">
+          <label for="destino-buscar" class="mb-1 block">Escuela destino</label>
           {loading ? <Spinner /> : (
-            <div class="relative">
-              <input class={FIELD} type="search" autoComplete="off" placeholder="Buscar por clave, número o nombre" value={abierto ? q : typeof actual === 'string' ? actual : actual ? `${actual.clave} · ${actual.nombre}` : ''}
-                onFocus={() => { setAbierto(true); setQ('') }} onInput={(e) => { setAbierto(true); setQ(e.currentTarget.value) }} />
-              {abierto && (
-                <>
-                  <div class="fixed inset-0 z-10" onClick={() => setAbierto(false)} />
-                  <ul class="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg" role="listbox">
-                    <li><button type="button" class={opt + ' text-slate-500'} onClick={() => elegir('')}>Sin completar</button></li>
-                    {lista.map((d) => <li key={d.clave}><button type="button" class={opt + (d.clave === destino ? ' bg-sky-50 font-semibold' : '')} onClick={() => elegir(d.clave)}>{d.clave} · {d.nombre}</button></li>)}
-                    <li><button type="button" class={opt + ' border-t border-slate-100 text-sky-700'} onClick={() => elegir(OTRA)}>Otra escuela (carga manual)</button></li>
-                    {!lista.length && <li class="px-3 py-2 text-xs text-slate-500">Sin coincidencias</li>}
-                  </ul>
-                </>
-              )}
+            <div class="space-y-2">
+              <input id="destino-buscar" class={FIELD} type="text" inputMode="search" autoComplete="off" placeholder="Filtrar por clave, número o nombre" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+              <p class="text-xs text-slate-600">Seleccionada: <strong>{typeof actual === 'string' ? actual : actual ? `${actual.clave} · ${actual.nombre}` : 'Sin completar'}</strong></p>
+              <ul class="max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white" role="listbox" aria-label="Escuelas destino">
+                <li><button type="button" role="option" aria-selected={!destino} class={opt + ' text-slate-500' + (!destino ? ' bg-sky-50 font-semibold' : '')} onClick={() => elegir('')}>Sin completar</button></li>
+                {lista.map((d) => <li key={d.clave}><button type="button" role="option" aria-selected={d.clave === destino} class={opt + (d.clave === destino ? ' bg-sky-50 font-semibold' : '')} onClick={() => elegir(d.clave)}>{d.clave} · {d.nombre}</button></li>)}
+                <li><button type="button" role="option" aria-selected={destino === OTRA} class={opt + ' border-t border-slate-100 text-sky-700' + (destino === OTRA ? ' bg-sky-50 font-semibold' : '')} onClick={() => elegir(OTRA)}>Otra escuela (carga manual)</button></li>
+                {!lista.length && <li class="px-3 py-2 text-xs text-slate-500">Sin coincidencias</li>}
+              </ul>
             </div>
           )}
-        </Lbl>
+        </div>
       </div>
       {destino === OTRA && <div class="sm:col-span-2"><Lbl label="Nombre de la escuela"><input class={FIELD} maxLength={150} value={nombre} onInput={(e) => onNombre(e.currentTarget.value)} /></Lbl></div>}
     </>
