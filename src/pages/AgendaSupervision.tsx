@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useAsync } from '../lib/hooks'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { buildPdf, buildXlsx } from '../lib/export'
-import { CONDICIONES, condicionTxt, escuelaTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, leerAgendaSupervision, mesClave, type EventoSupervision, type TipoAgenda } from '../lib/agendaEquipo'
+import { AMBITOS, CONDICIONES, condicionTxt, escuelaTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, leerAgendaSupervision, mesClave, type AmbitoAgenda, type EventoSupervision, type TipoAgenda } from '../lib/agendaEquipo'
 import { Icon, iconOr } from '../ui/Icon'
 import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, Modal, PageHeader, Spinner, toast } from '../ui/kit'
 
@@ -12,8 +12,9 @@ const diaTxt = (f: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long'
 const ultimoDia = (y: number, m: number) => `${mesClave(y, m)}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')}`
 
 /** Supervisión (solo lectura) de la agenda de los equipos directivos de las escuelas asignadas al inspector. */
-export function AgendaSupervision() {
+export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
   const { user } = useAuth()
+  const cfg = AMBITOS[ambito]
   const [ym, setYm] = useState(() => { const h = hoyArgentina(); return { y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 } })
   const [escuelaSel, setEscuelaSel] = useState('')
   const [tipoSel, setTipoSel] = useState('')
@@ -21,12 +22,12 @@ export function AgendaSupervision() {
   const [ver, setVer] = useState<EventoSupervision | null>(null)
 
   const tipos = useAsync(async () => {
-    const { data, error } = await supabase.from('agenda_tipos').select('id,nombre,orden,activo').order('orden').order('id')
+    const { data, error } = await supabase.from('agenda_tipos').select('id,nombre,orden,activo').eq('ambito', ambito).order('orden').order('id')
     if (error) throw error
     return data as TipoAgenda[]
-  }, [user?.id])
+  }, [user?.id, ambito])
   const clave = mesClave(ym.y, ym.m)
-  const eventos = useAsync(() => leerAgendaSupervision(`${clave}-01`, ultimoDia(ym.y, ym.m)), [user?.id, clave])
+  const eventos = useAsync(() => leerAgendaSupervision(`${clave}-01`, ultimoDia(ym.y, ym.m), ambito), [user?.id, clave, ambito])
 
   const escuelas = useMemo(() => [...new Map((eventos.data ?? []).map((e) => [e.cue, escuelaTxt(e)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es')), [eventos.data])
   const filas = (eventos.data ?? []).filter((e) => (!escuelaSel || e.cue === escuelaSel) && (!tipoSel || String(e.tipo_id) === tipoSel) && (!condSel || e.condicion === condSel))
@@ -40,23 +41,23 @@ export function AgendaSupervision() {
 
   const bajar = async (formato: 'xlsx' | 'pdf') => {
     const tabla = {
-      title: 'Agenda de equipos directivos',
+      title: ambito === 'eoe' ? 'Agenda de equipos de orientación' : 'Agenda de equipos directivos',
       subtitle: `${mesTxt.replace(/^./, (c) => c.toUpperCase())} · ${filas.length} evento(s)`,
       headers: ['Fecha', 'Horario', 'Escuela', 'Tipo', 'Condición', 'Lugar', 'Participantes', 'Observaciones'],
       widths: [11, 12, 30, 22, 12, 20, 26, 32],
       rows: filas.map((e) => [fechaTxt(e.fecha), horarioTxt(e), escuelaTxt(e), e.tipo_nombre ?? '', condicionTxt(e.condicion), e.lugar, e.participantes, e.observaciones]),
     }
-    const nombre = `agenda-directivos-${clave}`
+    const nombre = `agenda-${cfg.archivo}-${clave}`
     try {
       if (formato === 'xlsx') descargar(buildXlsx(tabla, 'Agenda'), `${nombre}.xlsx`, XLSX_MIME)
       else descargar(await buildPdf(tabla), `${nombre}.pdf`, 'application/pdf')
     } catch { toast.error('No se pudo generar el archivo') }
   }
 
-  if (user?.role !== 'areal') return null
+  if (user?.role !== 'areal' || (ambito === 'eoe' && !user.psicologia)) return null
   return (
     <>
-      <PageHeader title="Agenda de Directivos" subtitle="Supervisá la agenda anticipada de los equipos directivos de tus escuelas asignadas." />
+      <PageHeader title={cfg.supervision} subtitle={`Supervisá la agenda anticipada de los ${ambito === 'eoe' ? 'equipos de orientación' : 'equipos directivos'} de tus escuelas asignadas.`} />
       <div class="mb-3 flex items-center justify-between gap-2">
         <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
         <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>

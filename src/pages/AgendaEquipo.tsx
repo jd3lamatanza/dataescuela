@@ -5,15 +5,16 @@ import { useAsync } from '../lib/hooks'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { buildPdf, buildXlsx } from '../lib/export'
 import { leerPaginas } from '../lib/calendarioDistrital'
-import { CONDICIONES, condicionTxt, fechaTxt, hoyArgentina, horarioTxt, mesClave, tablaAgendaEquipo, type Condicion, type EventoAgenda, type TipoAgenda } from '../lib/agendaEquipo'
+import { AMBITOS, CONDICIONES, condicionTxt, fechaTxt, hoyArgentina, horarioTxt, mesClave, tablaAgendaEquipo, type AmbitoAgenda, type Condicion, type EventoAgenda, type TipoAgenda } from '../lib/agendaEquipo'
 import { Icon } from '../ui/Icon'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, RowMenu, Spinner, confirmar, toast } from '../ui/kit'
 
 const diaTxt = (f: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T00:00:00Z'))
 
 /** Agenda anticipada del equipo directivo de la escuela. */
-export function AgendaEquipo() {
+export function AgendaEquipo({ ambito }: { ambito: AmbitoAgenda }) {
   const { user } = useAuth()
+  const cfg = AMBITOS[ambito]
   const [ym, setYm] = useState(() => { const h = hoyArgentina(); return { y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 } })
   const [tipoSel, setTipoSel] = useState('')
   const [condSel, setCondSel] = useState('')
@@ -21,10 +22,10 @@ export function AgendaEquipo() {
   const [ver, setVer] = useState<EventoAgenda | null>(null)
 
   const tipos = useAsync(async () => {
-    const { data, error } = await supabase.from('agenda_tipos').select('id,nombre,orden,activo').order('orden').order('id')
+    const { data, error } = await supabase.from('agenda_tipos').select('id,nombre,orden,activo').eq('ambito', ambito).order('orden').order('id')
     if (error) throw error
     return data as TipoAgenda[]
-  }, [user?.id])
+  }, [user?.id, ambito])
   const clave = mesClave(ym.y, ym.m)
   const eventos = useAsync(
     () => leerPaginas<EventoAgenda>((a, b) => supabase.from('agenda_eventos').select('id,fecha,hora,hora_fin,lugar,participantes,tipo_id,condicion,observaciones')
@@ -43,8 +44,8 @@ export function AgendaEquipo() {
   }, [filas])
 
   const bajar = async (formato: 'xlsx' | 'pdf') => {
-    const tabla = tablaAgendaEquipo('Agenda de equipo directivo', mesTxt, filas, nombres)
-    const nombre = `agenda-directiva-${clave}`
+    const tabla = tablaAgendaEquipo(ambito === 'eoe' ? 'Agenda del equipo de orientación' : 'Agenda de equipo directivo', mesTxt, filas, nombres)
+    const nombre = `agenda-${ambito === 'eoe' ? 'eoe' : 'directiva'}-${clave}`
     try {
       if (formato === 'xlsx') descargar(buildXlsx(tabla, 'Agenda'), `${nombre}.xlsx`, XLSX_MIME)
       else descargar(await buildPdf(tabla), `${nombre}.pdf`, 'application/pdf')
@@ -58,10 +59,10 @@ export function AgendaEquipo() {
     else { toast.ok('Evento eliminado'); eventos.reload() }
   }
 
-  if (user?.role !== 'escolar') return null
+  if (user?.role !== (ambito === 'eoe' ? 'eoe' : 'escolar')) return null
   return (
     <>
-      <PageHeader title="Agenda Directiva" subtitle="Organizá de manera anticipada la agenda del equipo directivo."
+      <PageHeader title={cfg.titulo} subtitle={`Organizá de manera anticipada la agenda del ${ambito === 'eoe' ? 'equipo de orientación' : 'equipo directivo'}.`}
         actions={<button class={BTN_PRIMARY} onClick={() => setEdit({})}><Icon name="plus" class="size-5" />Nuevo evento</button>} />
       <div class="mb-3 flex items-center justify-between gap-2">
         <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>

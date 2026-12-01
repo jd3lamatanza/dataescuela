@@ -71,6 +71,8 @@ export const MODULES: readonly AppModule[] = [
   { id: 'agenda-areal', label: 'Agenda Anticipada', path: '/agenda-areal', icon: 'calendar', roles: ['areal'], primary: true },
   { id: 'agenda-distrito', label: 'Agenda Anticipada', path: '/agenda-distrito', icon: 'calendar', roles: ['distrital'], primary: true },
   { id: 'agenda-directiva', label: 'Agenda Directiva', path: '/agenda-directiva', icon: 'calendar', roles: ['escolar'] },
+  { id: 'agenda-eoe', label: 'Agenda EOE', path: '/agenda-eoe', icon: 'calendar', roles: ['eoe'] },
+  { id: 'agenda-eoes', label: 'Agenda de EOE', path: '/agenda-eoes', icon: 'calendar', roles: ['areal'] },
   { id: 'agenda-directivos', label: 'Agenda de Directivos', path: '/agenda-directivos', icon: 'calendar', roles: ['areal'] },
   { id: 'labores', label: 'Labores', path: '/labores', icon: 'clipboard', roles: ['areal'], primary: true },
   { id: 'labores-distrito', label: 'Labores', path: '/labores-distrito', icon: 'clipboard', roles: ['distrital'], primary: true },
@@ -86,7 +88,10 @@ export const canAccess = (m: AppModule, role: Role) => m.roles.includes(role)
 export const modulesFor = (role: Role) => MODULES.filter((m) => canAccess(m, role) && !m.userMenu)
 
 const SISTEMA_DISTRITAL = new Set(['simulado', 'usuarios-distrito', 'configuracion', 'ayuda-distrital', 'reportes-error'])
-export const canAccessUser = (m: AppModule, user: { role: Role; permiso_avanzado?: boolean }) =>
+const SOLO_PSICOLOGIA = new Set(['agenda-eoes'])
+type UsuarioModulos = { role: Role; permiso_avanzado?: boolean; psicologia?: boolean }
+export const canAccessUser = (m: AppModule, user: UsuarioModulos) =>
   canAccess(m, user.role) && (user.role !== 'distrital' || !SISTEMA_DISTRITAL.has(m.id) || user.permiso_avanzado === true)
-export const modulesForUser = (user: { role: Role; permiso_avanzado?: boolean }) =>
+  && (!SOLO_PSICOLOGIA.has(m.id) || user.psicologia === true)
+export const modulesForUser = (user: UsuarioModulos) =>
   MODULES.filter((m) => !m.userMenu && canAccessUser(m, user))

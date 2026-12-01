@@ -32,6 +32,7 @@ const FUENTES: Record<FuenteCalendario, { nombre: string; color: string; icono: 
   contingencia: { nombre: 'Contingencias', color: 'red', icono: 'alert' },
   'evento-escolar': { nombre: 'Eventos Escolares', color: 'blue', icono: 'school' },
   'agenda-directiva': { nombre: 'Agenda Directiva', color: 'violet', icono: 'calendar' },
+  'agenda-eoe': { nombre: 'Agenda EOE', color: 'indigo', icono: 'calendar' },
 }
 type Entrada = { clase: 'evento'; evento: Evento } | { clase: 'registro'; registro: RegistroCalendario }
 const fechaEntrada = (e: Entrada) => e.clase === 'evento' ? e.evento.fecha : e.registro.fecha
@@ -76,7 +77,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
   const desde = key(celdas[0]); const hasta = key(celdas[celdas.length - 1])
 
   const { data, error, loading, reload } = useAsync(async () => {
-    const [eventos, t, resultadoExtra, contingencias, escolares, agenda] = await Promise.all([
+    const [eventos, t, resultadoExtra, contingencias, escolares, agenda, agendaEoe] = await Promise.all([
       leerPaginas<Evento>((a, b) => supabase.from('eventos').select('*').gte('fecha', desde).lte('fecha', hasta).order('id').range(a, b)),
       supabase.from('evento_tipos').select('*').order('id'),
       !ctl && (user?.role === 'distrital' || user?.role === 'areal')
@@ -94,9 +95,13 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
         ? (user.role === 'areal' ? leerAgendaSupervision : leerAgendaEquipo)(desde, hasta).then((filas) => ({ filas, error: '' }))
           .catch((e: unknown) => ({ filas: [], error: e instanceof Error ? e.message : 'Error desconocido' }))
         : Promise.resolve({ filas: [], error: '' }),
+      !ctl && (user?.role === 'eoe' || (user?.role === 'areal' && user.psicologia))
+        ? (user.role === 'areal' ? leerAgendaSupervision(desde, hasta, 'eoe') : leerAgendaEquipo(desde, hasta)).then((filas) => ({ filas, error: '' }))
+          .catch((e: unknown) => ({ filas: [], error: e instanceof Error ? e.message : 'Error desconocido' }))
+        : Promise.resolve({ filas: [], error: '' }),
     ])
     if (t.error) throw t.error
-    return { desde, hasta, usuario: user?.id, rol: user?.role, controlado: !!ctl, eventos: sinEventosDeSalidas(eventos, resultadoExtra.datos?.eventosSalidas ?? []), tipos: t.data as TipoEvento[], registros: [...(resultadoExtra.datos?.registros ?? []), ...registrosContingencias(contingencias.filas), ...registrosEventosEscolares(escolares.filas), ...registrosAgendaEquipo(agenda.filas)], errorExtra: [resultadoExtra.error && `Registros: ${resultadoExtra.error}`, contingencias.error && `Contingencias: ${contingencias.error}`, escolares.error && `Eventos escolares: ${escolares.error}`, agenda.error && `Agenda directiva: ${agenda.error}`].filter(Boolean).join(' · ') }
+    return { desde, hasta, usuario: user?.id, rol: user?.role, controlado: !!ctl, eventos: sinEventosDeSalidas(eventos, resultadoExtra.datos?.eventosSalidas ?? []), tipos: t.data as TipoEvento[], registros: [...(resultadoExtra.datos?.registros ?? []), ...registrosContingencias(contingencias.filas), ...registrosEventosEscolares(escolares.filas), ...registrosAgendaEquipo(agenda.filas), ...registrosAgendaEquipo(agendaEoe.filas, 'eoe')], errorExtra: [resultadoExtra.error && `Registros: ${resultadoExtra.error}`, contingencias.error && `Contingencias: ${contingencias.error}`, escolares.error && `Eventos escolares: ${escolares.error}`, agenda.error && `Agenda directiva: ${agenda.error}`, agendaEoe.error && `Agenda EOE: ${agendaEoe.error}`].filter(Boolean).join(' · ') }
   }, [desde, hasta, ctl?.version, user?.id, user?.role, !!ctl])
 
   const dataActual = data?.desde === desde && data.hasta === hasta && data.usuario === user?.id && data.rol === user?.role && data.controlado === !!ctl ? data : null
@@ -195,14 +200,15 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
         })}
       </div>
 
-      {(tipos.length > 0 || (!ctl && (user?.role === 'distrital' || user?.role === 'areal' || user?.role === 'escolar'))) && (
+      {(tipos.length > 0 || (!ctl && (user?.role === 'distrital' || user?.role === 'areal' || user?.role === 'escolar' || user?.role === 'eoe'))) && (
         <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600" aria-label="Referencias">
           {tipos.map((t) => <li key={t.id} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
           {!ctl && user?.role === 'distrital' && Object.entries(FUENTES).filter(([fuente]) => fuente !== 'salida' || !tipos.some((t) => t.nombre === 'Salida Educativa')).map(([fuente, t]) => <li key={fuente} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
-          {!ctl && user?.role === 'areal' && Object.entries(FUENTES).filter(([fuente]) => !['contingencia', 'evento-escolar', 'agenda-directiva'].includes(fuente)).map(([fuente, t]) => <li key={fuente} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
+          {!ctl && user?.role === 'areal' && Object.entries(FUENTES).filter(([fuente]) => !['contingencia', 'evento-escolar', 'agenda-directiva', 'agenda-eoe'].includes(fuente)).map(([fuente, t]) => <li key={fuente} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
           {!ctl && user?.role === 'areal' && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES.contingencia.color).dot}`} />Contingencias</li>}
           {!ctl && (user?.role === 'areal' || user?.role === 'escolar') && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES['evento-escolar'].color).dot}`} />Eventos Escolares</li>}
           {!ctl && (user?.role === 'escolar' || user?.role === 'areal') && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES['agenda-directiva'].color).dot}`} />Agenda Directiva</li>}
+          {!ctl && (user?.role === 'eoe' || (user?.role === 'areal' && user.psicologia)) && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES['agenda-eoe'].color).dot}`} />Agenda EOE</li>}
         </ul>
       )}
 

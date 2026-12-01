@@ -3,6 +3,11 @@ import { leerPaginas, type RegistroCalendario } from './calendarioDistrital'
 import { supabase } from './supabase'
 
 export type Condicion = 'planificada' | 'emergente'
+export type AmbitoAgenda = 'directivo' | 'eoe'
+export const AMBITOS: Record<AmbitoAgenda, { fuente: 'agenda-directiva' | 'agenda-eoe'; titulo: string; supervision: string; enlace: string; enlaceSupervision: string; archivo: string }> = {
+  directivo: { fuente: 'agenda-directiva', titulo: 'Agenda Directiva', supervision: 'Agenda de Directivos', enlace: '/agenda-directiva', enlaceSupervision: '/agenda-directivos', archivo: 'directivos' },
+  eoe: { fuente: 'agenda-eoe', titulo: 'Agenda EOE', supervision: 'Agenda de EOE', enlace: '/agenda-eoe', enlaceSupervision: '/agenda-eoes', archivo: 'eoe' },
+}
 
 export interface TipoAgenda { id: number; nombre: string; orden: number; activo: boolean }
 export interface EventoAgenda {
@@ -51,20 +56,21 @@ export async function leerAgendaEquipo(desde: string, hasta: string): Promise<Ev
   return eventos.map((e) => ({ ...e, tipo_nombre: nombres.get(e.tipo_id) ?? 'Evento' }))
 }
 
-export async function leerAgendaSupervision(desde: string, hasta: string): Promise<EventoSupervision[]> {
-  const { data, error } = await supabase.rpc('agenda_supervision', { p_desde: desde, p_hasta: hasta })
+export async function leerAgendaSupervision(desde: string, hasta: string, ambito: AmbitoAgenda = 'directivo'): Promise<EventoSupervision[]> {
+  const { data, error } = await supabase.rpc('agenda_supervision', { p_desde: desde, p_hasta: hasta, p_ambito: ambito })
   if (error) throw error
   return (data as (EventoSupervision & { tipo: string })[]).map((e) => ({ ...e, tipo_nombre: e.tipo }))
 }
 
-export function registrosAgendaEquipo(filas: (EventoAgenda | EventoSupervision)[]): RegistroCalendario[] {
+export function registrosAgendaEquipo(filas: (EventoAgenda | EventoSupervision)[], ambito: AmbitoAgenda = 'directivo'): RegistroCalendario[] {
+  const a = AMBITOS[ambito]
   return filas.map((e) => {
     const escuela = 'clave' in e ? escuelaTxt(e) : undefined
-    const tipo = e.tipo_nombre ?? 'Agenda Directiva'
+    const tipo = e.tipo_nombre ?? a.titulo
     return {
-      id: `agenda-directiva-${e.id}`, fuente: 'agenda-directiva', fecha: e.fecha, nombre: tipo, tipo, icono: iconoTipo(tipo), escuela, lugar: e.lugar,
+      id: `${a.fuente}-${e.id}`, fuente: a.fuente, fecha: e.fecha, nombre: tipo, tipo, icono: iconoTipo(tipo), escuela, lugar: e.lugar,
       descripcion: `${horarioTxt(e)} · ${condicionTxt(e.condicion)}${e.participantes ? `\nParticipantes: ${e.participantes}` : ''}${e.observaciones ? `\n${e.observaciones}` : ''}`,
-      enlace: escuela ? '/agenda-directivos' : '/agenda-directiva',
+      enlace: escuela ? a.enlaceSupervision : a.enlace,
     }
   })
 }

@@ -11,6 +11,8 @@ export interface Profile {
   role: Role
   active: boolean
   permiso_avanzado: boolean
+  /** Inspector de la modalidad Psicología (supervisa la agenda del EOE) */
+  psicologia?: boolean
   cue: string | null
   must_change: boolean
   email?: string | null
