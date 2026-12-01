@@ -11,6 +11,33 @@ import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, Modal, PageHeader
 const diaTxt = (f: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T00:00:00Z'))
 const ultimoDia = (y: number, m: number) => `${mesClave(y, m)}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')}`
 
+function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: number }; eventos: EventoSupervision[]; sel: string; onSel(f: string): void }) {
+  const cuenta = new Map<string, number>()
+  for (const e of eventos) cuenta.set(e.fecha, (cuenta.get(e.fecha) ?? 0) + 1)
+  const vacios = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7
+  const dias = new Date(ym.y, ym.m + 1, 0).getDate()
+  const hoy = hoyArgentina()
+  return (
+    <Card class="mt-3">
+      <div class="grid grid-cols-7 gap-1 text-center text-xs">
+        {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i} class="font-medium text-slate-500">{d}</span>)}
+        {Array.from({ length: vacios }, (_, i) => <span key={`v${i}`} />)}
+        {Array.from({ length: dias }, (_, i) => {
+          const f = `${mesClave(ym.y, ym.m)}-${String(i + 1).padStart(2, '0')}`
+          const n = cuenta.get(f) ?? 0
+          return (
+            <button key={f} type="button" aria-pressed={sel === f} aria-label={`${i + 1}: ${n} evento(s)`} onClick={() => onSel(f)}
+              class={`flex h-11 flex-col items-center justify-center rounded-lg border text-sm ${sel === f ? 'border-violet-600 bg-violet-600 text-white' : f === hoy ? 'border-sky-400 text-slate-900' : 'border-transparent text-slate-700 hover:bg-slate-50'}`}>
+              {i + 1}
+              {n > 0 && <span class={`text-[10px] font-semibold leading-none ${sel === f ? 'text-white' : 'text-violet-600'}`}>{n}</span>}
+            </button>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
 /** Supervisión (solo lectura) de la agenda de los equipos directivos de las escuelas asignadas al inspector. */
 export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
   const { user } = useAuth()
@@ -19,6 +46,7 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
   const [escuelaSel, setEscuelaSel] = useState('')
   const [tipoSel, setTipoSel] = useState('')
   const [condSel, setCondSel] = useState('')
+  const [diaSel, setDiaSel] = useState('')
   const [ver, setVer] = useState<EventoSupervision | null>(null)
 
   const tipos = useAsync(async () => {
@@ -29,15 +57,21 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
   const clave = mesClave(ym.y, ym.m)
   const eventos = useAsync(() => leerAgendaSupervision(`${clave}-01`, ultimoDia(ym.y, ym.m), ambito), [user?.id, clave, ambito])
 
-  const escuelas = useMemo(() => [...new Map((eventos.data ?? []).map((e) => [e.cue, escuelaTxt(e)])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es')), [eventos.data])
-  const filas = (eventos.data ?? []).filter((e) => (!escuelaSel || e.cue === escuelaSel) && (!tipoSel || String(e.tipo_id) === tipoSel) && (!condSel || e.condicion === condSel))
+  const lista = useAsync(async () => {
+    const { data, error } = await supabase.rpc('agenda_supervision_escuelas')
+    if (error) throw error
+    return data as { cue: string; clave: string; escuela: string }[]
+  }, [user?.id])
+  const escuelas = useMemo(() => (lista.data ?? []).map((e) => [e.cue, escuelaTxt(e)] as const), [lista.data])
+  const filtrados = (eventos.data ?? []).filter((e) => (!escuelaSel || e.cue === escuelaSel) && (!tipoSel || String(e.tipo_id) === tipoSel) && (!condSel || e.condicion === condSel))
+  const filas = filtrados
   const porDia = useMemo(() => {
     const g = new Map<string, EventoSupervision[]>()
-    for (const e of filas) g.set(e.fecha, [...(g.get(e.fecha) ?? []), e])
+    for (const e of diaSel ? filtrados.filter((x) => x.fecha === diaSel) : filtrados) g.set(e.fecha, [...(g.get(e.fecha) ?? []), e])
     return [...g.entries()]
   }, [filas])
   const mesTxt = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(new Date(ym.y, ym.m, 1))
-  const mover = (d: number) => setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } })
+  const mover = (d: number) => { setDiaSel(''); setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } }) }
 
   const bajar = async (formato: 'xlsx' | 'pdf') => {
     const tabla = {
@@ -81,7 +115,8 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
           <button type="button" class={`${BTN_SECONDARY} flex-1`} disabled={!filas.length} onClick={() => bajar('pdf')}><Icon name="download" class="size-5" />PDF</button>
         </div>
       </div>
-      {(eventos.error || tipos.error) && <div class="mt-3"><Alert tone="error">{eventos.error ?? tipos.error}</Alert></div>}
+      <Cuadricula ym={ym} eventos={filtrados} sel={diaSel} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
+      {(eventos.error || tipos.error || lista.error) && <div class="mt-3"><Alert tone="error">{eventos.error ?? tipos.error ?? lista.error}</Alert></div>}
       <div class="mt-3 space-y-3">
         {eventos.loading && !eventos.data ? <Spinner /> : !porDia.length ? <EmptyState title="Sin eventos" text="No hay eventos en este mes con los filtros elegidos." /> :
           porDia.map(([f, lista]) => (
