@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { leerPaginas, registrosDistritales, type Acreditacion, type Salida, type Labor, type Disposicion, type Periodo, type TomaEquipo, type TomaInspector, type RegistroCalendario } from './calendarioDistrital'
 
-export async function cargarCalendarioDistrital(desde: string, hasta: string): Promise<{ registros: RegistroCalendario[]; eventosSalidas: number[] }> {
+export async function cargarCalendarioDistrital(desde: string, hasta: string, areal = false): Promise<{ registros: RegistroCalendario[]; eventosSalidas: number[] }> {
   const rango = (a: string, b: string) => `and(${a}.gte.${desde},${a}.lte.${hasta}),and(${b}.gte.${desde},${b}.lte.${hasta})`
   const fechasTexto = (campo: string) => {
     const [y, m] = desde.split('-').map(Number)
@@ -20,7 +20,9 @@ export async function cargarCalendarioDistrital(desde: string, hasta: string): P
     leerPaginas<Periodo>((a, b) => supabase.from('carga_activa').select('id,ciclo,mes,fecha_apertura,fecha_cierre,carga').or(rango('fecha_apertura', 'fecha_cierre')).order('id').range(a, b)),
     leerPaginas<TomaEquipo>((a, b) => supabase.from('equipo_directivo').select('id,apellido_nombre,toma_posesion,activo,escuela:escuelas(clave,nombre)').or(fechasTexto('toma_posesion')).order('id').range(a, b).overrideTypes<TomaEquipo[], { merge: false }>()),
     leerPaginas<TomaEquipo>((a, b) => supabase.from('equipo_orientacion').select('id,apellido_nombre,toma_posesion,activo,escuela:escuelas(clave,nombre)').or(fechasTexto('toma_posesion')).order('id').range(a, b).overrideTypes<TomaEquipo[], { merge: false }>()),
-    leerPaginas<TomaInspector>((a, b) => supabase.from('inspectores').select('id,nombre,fecha_toma_posesion,activo').or(fechasTexto('fecha_toma_posesion')).order('id').range(a, b)),
+    areal ? Promise.resolve([] as TomaInspector[]) : leerPaginas<TomaInspector>((a, b) => supabase.from('inspectores').select('id,nombre,fecha_toma_posesion,activo').or(fechasTexto('fecha_toma_posesion')).order('id').range(a, b)),
   ])
-  return { registros: registrosDistritales({ acreditaciones, salidas, labores, disposiciones, periodos, directivos, orientacion, inspectores }, desde, hasta), eventosSalidas: salidas.flatMap((s) => s.evento_id === null ? [] : [s.evento_id]) }
+  const enlaceAreal = (e: string) => e.startsWith('/salidas-distrito') ? '/salidas-areal' : e.startsWith('/labores-distrito') ? '/labores' : e.startsWith('/matriculas') ? '/matricula-areal' : e
+  const registros = registrosDistritales({ acreditaciones, salidas, labores, disposiciones, periodos, directivos, orientacion, inspectores }, desde, hasta)
+  return { registros: areal ? registros.map((r) => ({ ...r, enlace: enlaceAreal(r.enlace) })) : registros, eventosSalidas: salidas.flatMap((s) => s.evento_id === null ? [] : [s.evento_id]) }
 }
