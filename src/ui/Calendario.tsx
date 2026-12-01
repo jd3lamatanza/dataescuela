@@ -8,7 +8,7 @@ import { Icon, iconOr } from './Icon'
 import { leerPaginas, mostrarEventoCalendario, mostrarRegistroCalendario, sinEventosDeSalidas, type FuenteCalendario, type RegistroCalendario } from '../lib/calendarioDistrital'
 import { cargarCalendarioDistrital } from '../lib/calendarioDistritalDatos'
 import { leerContingencias, registrosContingencias } from '../lib/contingencias'
-import { leerAgendaEquipo, registrosAgendaEquipo } from '../lib/agendaEquipo'
+import { leerAgendaEquipo, leerAgendaSupervision, registrosAgendaEquipo } from '../lib/agendaEquipo'
 import { leerRealizaciones, registrosEventosEscolares } from '../lib/eventosEscolares'
 import { href } from '../lib/router'
 import { informeEvento, informeRegistro } from '../lib/calendarioInforme'
@@ -90,8 +90,8 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
         ? leerRealizaciones(desde, hasta).then((filas) => ({ filas, error: '' }))
           .catch((e: unknown) => ({ filas: [], error: e instanceof Error ? e.message : 'Error desconocido' }))
         : Promise.resolve({ filas: [], error: '' }),
-      !ctl && user?.role === 'escolar'
-        ? leerAgendaEquipo(desde, hasta).then((filas) => ({ filas, error: '' }))
+      !ctl && (user?.role === 'escolar' || user?.role === 'areal')
+        ? (user.role === 'areal' ? leerAgendaSupervision : leerAgendaEquipo)(desde, hasta).then((filas) => ({ filas, error: '' }))
           .catch((e: unknown) => ({ filas: [], error: e instanceof Error ? e.message : 'Error desconocido' }))
         : Promise.resolve({ filas: [], error: '' }),
     ])
@@ -114,13 +114,17 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
     for (const r of dataActual?.registros ?? []) if (mostrarRegistroCalendario(r.fuente, ocultos)) agregar({ clase: 'registro', registro: r })
     return m
   }, [dataActual, ctl?.filtro, tipoFijo, ocultos])
-  const tipoEntrada = (e: Entrada) => e.clase === 'evento' ? tipoDe(e.evento.tipo_id) : FUENTES[e.registro.fuente]
+  const tipoEntrada = (e: Entrada) => {
+    if (e.clase === 'evento') return tipoDe(e.evento.tipo_id)
+    const f = FUENTES[e.registro.fuente]
+    return { ...f, nombre: e.registro.tipo ?? f.nombre, icono: e.registro.icono ?? f.icono }
+  }
   const resumen = (evs: Entrada[]) => {
     const m = new Map<string, { nombre: string; icono: string; color: string; n: number }>()
     evs.forEach((e) => {
       const tipo = tipoEntrada(e)
       if (!tipo) return
-      const id = e.clase === 'evento' ? `evento-${e.evento.tipo_id}` : e.registro.fuente
+      const id = e.clase === 'evento' ? `evento-${e.evento.tipo_id}` : `${e.registro.fuente}${e.registro.tipo ? `-${e.registro.tipo}` : ''}`
       const actual = m.get(id)
       if (actual) actual.n++
       else m.set(id, { nombre: tipo.nombre, icono: tipo.icono, color: tipo.color, n: 1 })
@@ -197,7 +201,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
           {!ctl && user?.role === 'distrital' && Object.entries(FUENTES).filter(([fuente]) => fuente !== 'salida' || !tipos.some((t) => t.nombre === 'Salida Educativa')).map(([fuente, t]) => <li key={fuente} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
           {!ctl && user?.role === 'areal' && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES.contingencia.color).dot}`} />Contingencias</li>}
           {!ctl && (user?.role === 'areal' || user?.role === 'escolar') && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES['evento-escolar'].color).dot}`} />Eventos Escolares</li>}
-          {!ctl && user?.role === 'escolar' && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES['agenda-directiva'].color).dot}`} />Agenda Directiva</li>}
+          {!ctl && (user?.role === 'escolar' || user?.role === 'areal') && <li class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(FUENTES['agenda-directiva'].color).dot}`} />Agenda Directiva</li>}
         </ul>
       )}
 
@@ -212,9 +216,10 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
     {dia && !edit && (
         <Modal title={detalle?.nombre ?? detalleRegistro?.nombre ?? diaLabel(dia).replace(/^./, (c) => c.toUpperCase())} onClose={() => { setDia(null); setDetalle(null); setDetalleRegistro(null) }}>
           {detalleRegistro ? <div class="space-y-4">
-            <div class="flex items-center gap-3"><span class={`flex size-12 shrink-0 items-center justify-center rounded-lg border ${col(FUENTES[detalleRegistro.fuente].color).card}`}><Icon name={iconOr(FUENTES[detalleRegistro.fuente].icono)} class="size-6" /></span>
-              <div><span class={`rounded px-1.5 py-0.5 text-xs font-medium ${col(FUENTES[detalleRegistro.fuente].color).chip}`}>{FUENTES[detalleRegistro.fuente].nombre}</span><p class="mt-1 text-sm capitalize text-slate-600">{diaLabel(detalleRegistro.fecha)}</p></div></div>
+            <div class="flex items-center gap-3"><span class={`flex size-12 shrink-0 items-center justify-center rounded-lg border ${col(FUENTES[detalleRegistro.fuente].color).card}`}><Icon name={iconOr(detalleRegistro.icono ?? FUENTES[detalleRegistro.fuente].icono)} class="size-6" /></span>
+              <div><span class={`rounded px-1.5 py-0.5 text-xs font-medium ${col(FUENTES[detalleRegistro.fuente].color).chip}`}>{detalleRegistro.tipo ?? FUENTES[detalleRegistro.fuente].nombre}</span><p class="mt-1 text-sm capitalize text-slate-600">{diaLabel(detalleRegistro.fecha)}</p></div></div>
             <dl class="space-y-2 text-sm">
+              {detalleRegistro.escuela && <div><dt class="text-xs uppercase text-slate-500">Escuela</dt><dd>{detalleRegistro.escuela}</dd></div>}
               {detalleRegistro.estado && <div><dt class="text-xs uppercase text-slate-500">Estado</dt><dd>{detalleRegistro.estado}</dd></div>}
               {detalleRegistro.lugar && <div><dt class="text-xs uppercase text-slate-500">Lugar o destino</dt><dd>{detalleRegistro.lugar}</dd></div>}
               <div><dt class="text-xs uppercase text-slate-500">Detalle</dt><dd class="whitespace-pre-line">{detalleRegistro.descripcion}</dd></div>
@@ -259,7 +264,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
                       <li key={idEntrada(entrada)}>
                         <button type="button" onClick={() => entrada.clase === 'evento' ? setDetalle(entrada.evento) : setDetalleRegistro(entrada.registro)} class="flex w-full items-center gap-3 rounded-lg border border-slate-200 p-3 text-left hover:border-sky-300 hover:bg-sky-50">
                           <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${c.card}`}><Icon name={iconOr(t?.icono)} /></span>
-                          <span class="min-w-0 flex-1"><span class="block truncate font-medium text-slate-900">{nombreEntrada(entrada)}</span><span class="block truncate text-xs text-slate-500">{t?.nombre ?? 'Evento'}{autor ? ` · ${autor}` : ''}</span></span>
+                          <span class="min-w-0 flex-1"><span class="block truncate font-medium text-slate-900">{nombreEntrada(entrada)}</span><span class="block truncate text-xs text-slate-500">{t?.nombre ?? 'Evento'}{autor ? ` · ${autor}` : ''}</span>{entrada.clase === 'registro' && entrada.registro.escuela && <span class="block truncate text-xs font-medium text-slate-600">{entrada.registro.escuela}</span>}</span>
                           <Icon name="chevr" class="size-4 shrink-0 text-slate-400" />
                         </button>
                       </li>
@@ -274,6 +279,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
       )}
       {edit && <Form e={edit} tipos={propios} rol={user!.role} onClose={() => setEdit(null)} onDone={() => { setEdit(null); setDetalle(null); actualizar() }} />}
     </Card>
+    {!ctl && user?.role === 'areal' && <ResumenHoy hoy={hoy} cargado={!!dataActual && hoy >= desde && hoy <= hasta} entradas={porDia.get(hoy) ?? []} tipoEntrada={tipoEntrada} nombre={nombreEntrada} onAbrir={(e) => { setDia(hoy); if (e.clase === 'evento') setDetalle(e.evento); else setDetalleRegistro(e.registro) }} />}
     {!ctl && user?.role === 'distrital' && <InformesCalendario key={user.id} usuario={user.id} ano={ym.y} mes={ym.m} mesNombre={mesLabel(ym.y, ym.m)}
       entradasMes={entradasMes} ocultos={ocultos} disponible={!!dataActual && !loading && !error && !dataActual.errorExtra} revision={revision} fuentes={FUENTES} />}
     </>
@@ -326,5 +332,39 @@ function Form({ e, tipos, rol, onClose, onDone }: { e: Partial<Evento>; tipos: T
         <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY} disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div>
       </form>
     </Modal>
+  )
+}
+
+function ResumenHoy({ hoy, cargado, entradas, tipoEntrada, nombre, onAbrir }: {
+  hoy: string; cargado: boolean; entradas: Entrada[]
+  tipoEntrada(e: Entrada): { nombre: string; icono: string; color: string } | undefined
+  nombre(e: Entrada): string; onAbrir(e: Entrada): void
+}) {
+  if (!cargado) return null
+  const ordenadas = [...entradas].sort((a, b) => nombre(a).localeCompare(nombre(b), 'es'))
+  return (
+    <Card title={`Resumen de hoy · ${diaLabel(hoy)}`} class="mt-4">
+      {ordenadas.length === 0 ? <p class="text-sm text-slate-500">No hay eventos para hoy.</p> : (
+        <ul class="space-y-2">
+          {ordenadas.map((entrada) => {
+            const t = tipoEntrada(entrada); const c = col(t?.color)
+            const escuela = entrada.clase === 'registro' ? entrada.registro.escuela : undefined
+            return (
+              <li key={idEntrada(entrada)}>
+                <button type="button" onClick={() => onAbrir(entrada)} class="flex w-full items-center gap-3 rounded-lg border border-slate-200 p-3 text-left hover:border-sky-300 hover:bg-sky-50">
+                  <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${c.card}`}><Icon name={iconOr(t?.icono)} /></span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-medium text-slate-900">{nombre(entrada)}</span>
+                    <span class="block truncate text-xs text-slate-500">{t?.nombre ?? 'Evento'}</span>
+                    {escuela && <span class="block truncate text-xs font-medium text-slate-600">{escuela}</span>}
+                  </span>
+                  <Icon name="chevr" class="size-4 shrink-0 text-slate-400" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </Card>
   )
 }

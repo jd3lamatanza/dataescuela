@@ -6,6 +6,11 @@ export interface RegistroCalendario {
   nombre: string
   descripcion: string
   lugar?: string | null
+  /** Escuela a la que corresponde el registro, cuando no es la propia. */
+  escuela?: string
+  /** Subtipo y ícono propios del registro (si no, se usa el de su fuente). */
+  tipo?: string
+  icono?: string
   estado?: string
   enlace: string
   detalles?: { etiqueta: string; valor: string }[]

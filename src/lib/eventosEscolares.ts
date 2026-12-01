@@ -63,7 +63,7 @@ export function registrosEventosEscolares(filas: RealizacionEscolar[]): Registro
     const articulada = escuelaArticulada(r)
     const horario = horarioRealizacion(r)
     return {
-      id: `evento-escolar-${r.id}`, fuente: 'evento-escolar', fecha: r.fecha, nombre: r.evento,
+      id: `evento-escolar-${r.id}`, fuente: 'evento-escolar', fecha: r.fecha, nombre: r.evento, escuela,
       lugar: r.lugar, descripcion: `${escuela} · ${horario}${articulada ? `\nArticulado con ${articulada}` : ''}`,
       enlace: `/eventos-escolares?realizacion=${r.id}`,
       detalles: [

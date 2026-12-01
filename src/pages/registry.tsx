@@ -8,6 +8,7 @@ import { Inspectores } from './Inspectores'
 import { Perfil } from './Perfil'
 import { Agenda } from './Agenda'
 import { AgendaEquipo } from './AgendaEquipo'
+import { AgendaSupervision } from './AgendaSupervision'
 import { Salidas } from './Salidas'
 import { Contingencias } from './Contingencias'
 import { EventosEscolares } from './EventosEscolares'
@@ -78,6 +79,7 @@ export const PAGES: Record<string, ComponentType> = {
   perfil: Perfil,
   'agenda-areal': Agenda,
   'agenda-directiva': AgendaEquipo,
+  'agenda-directivos': AgendaSupervision,
   'agenda-distrito': Agenda,
   labores: Labores,
   eav: EscuelaVerano,

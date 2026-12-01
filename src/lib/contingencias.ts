@@ -16,7 +16,7 @@ export const fechaCorta = (s: string) => s.split('-').reverse().join('/')
 export function registrosContingencias(filas: ContingenciaSupervision[]): RegistroCalendario[] {
   return filas.map((c) => ({
     id: `contingencia-${c.id}`, fuente: 'contingencia', fecha: c.fecha,
-    nombre: `Contingencia: ${c.tipos.join(', ')}`,
+    nombre: `Contingencia: ${c.tipos.join(', ')}`, escuela: `${c.clave || c.cue} · ${c.escuela}`.trim(),
     descripcion: [`${c.clave || c.cue} ${c.escuela}`.trim(), `Turnos: ${c.turnos.join(', ')}`,
       c.fecha_estimada ? 'Fecha de carga, pendiente de revisión' : '', c.observaciones].filter(Boolean).join('\n'),
     estado: SUSPENSIONES[c.suspension], enlace: `/contingencias?contingencia=${c.id}`,

@@ -9,6 +9,16 @@ export interface EventoAgenda {
   id: number; fecha: string; hora: string; hora_fin: string | null; lugar: string; participantes: string
   tipo_id: number; condicion: Condicion; observaciones: string; tipo_nombre?: string
 }
+/** Fila de la supervisión: incluye la escuela. */
+export interface EventoSupervision extends EventoAgenda { cue: string; clave: string; escuela: string }
+
+const ICONOS_TIPO: Record<string, string> = {
+  'REEB': 'org', 'Visita Áulica': 'school', 'Acompañamiento a Docentes': 'user-settings', 'Supervisión y Asesoramientos': 'clipboard-check',
+  'Plenaria': 'network', 'Jornada Institucional': 'books', 'Convocatorias': 'bell', 'S/C': 'help', 'Atención a Comunidad': 'chat',
+  'Mesa de Inclusión': 'shield', 'Mesa Territorial': 'map', 'Evento Escolar': 'star', 'A cargo de Grupo': 'users', 'Otros': 'list',
+}
+export const iconoTipo = (nombre: string | undefined) => (nombre && ICONOS_TIPO[nombre]) || 'calendar'
+export const escuelaTxt = (e: Pick<EventoSupervision, 'clave' | 'escuela'>) => `${e.clave} · ${e.escuela}`
 
 export const CONDICIONES: { id: Condicion; label: string }[] = [{ id: 'planificada', label: 'Planificada' }, { id: 'emergente', label: 'Emergente' }]
 export const condicionTxt = (c: Condicion) => CONDICIONES.find((x) => x.id === c)?.label ?? c
@@ -41,10 +51,20 @@ export async function leerAgendaEquipo(desde: string, hasta: string): Promise<Ev
   return eventos.map((e) => ({ ...e, tipo_nombre: nombres.get(e.tipo_id) ?? 'Evento' }))
 }
 
-export function registrosAgendaEquipo(filas: EventoAgenda[]): RegistroCalendario[] {
-  return filas.map((e) => ({
-    id: `agenda-directiva-${e.id}`, fuente: 'agenda-directiva', fecha: e.fecha, nombre: e.tipo_nombre ?? 'Agenda Directiva', lugar: e.lugar,
-    descripcion: `${horarioTxt(e)} · ${condicionTxt(e.condicion)}${e.participantes ? `\nParticipantes: ${e.participantes}` : ''}${e.observaciones ? `\n${e.observaciones}` : ''}`,
-    enlace: '/agenda-directiva',
-  }))
+export async function leerAgendaSupervision(desde: string, hasta: string): Promise<EventoSupervision[]> {
+  const { data, error } = await supabase.rpc('agenda_supervision', { p_desde: desde, p_hasta: hasta })
+  if (error) throw error
+  return (data as (EventoSupervision & { tipo: string })[]).map((e) => ({ ...e, tipo_nombre: e.tipo }))
+}
+
+export function registrosAgendaEquipo(filas: (EventoAgenda | EventoSupervision)[]): RegistroCalendario[] {
+  return filas.map((e) => {
+    const escuela = 'clave' in e ? escuelaTxt(e) : undefined
+    const tipo = e.tipo_nombre ?? 'Agenda Directiva'
+    return {
+      id: `agenda-directiva-${e.id}`, fuente: 'agenda-directiva', fecha: e.fecha, nombre: tipo, tipo, icono: iconoTipo(tipo), escuela, lugar: e.lugar,
+      descripcion: `${horarioTxt(e)} · ${condicionTxt(e.condicion)}${e.participantes ? `\nParticipantes: ${e.participantes}` : ''}${e.observaciones ? `\n${e.observaciones}` : ''}`,
+      enlace: escuela ? '/agenda-directivos' : '/agenda-directiva',
+    }
+  })
 }
