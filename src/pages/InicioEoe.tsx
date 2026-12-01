@@ -11,6 +11,7 @@ import { PlantaPanel } from './Planta'
 import { Historial } from './matricula/Escolar'
 import { VistaCarga } from './matricula/common'
 import { Salidas } from './Salidas'
+import { IndicadoresEscuela } from '../ui/IndicadoresEscuela'
 
 const TABS = [
   { id: 'planta', label: 'Mi Planta', icon: 'org', color: 'violet' },
@@ -55,6 +56,7 @@ export function InicioEoe() {
   return (
     <>
       <PageHeader title={`Hola, ${user?.name ?? ''}`} subtitle="Equipo de Orientación" />
+      <IndicadoresEscuela />
       {error && <Alert tone="error">{error}</Alert>}
       {loading && !data ? <Spinner /> : data ? <>
         <Card class="mb-4">

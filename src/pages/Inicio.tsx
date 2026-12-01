@@ -4,6 +4,7 @@ import { Card, PageHeader } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { href } from '../lib/router'
 import { Calendario } from '../ui/Calendario'
+import { IndicadoresEscuela } from '../ui/IndicadoresEscuela'
 import { InicioEoe } from './InicioEoe'
 import { InicioEav } from './InicioEav'
 
@@ -16,6 +17,7 @@ export function Inicio() {
   return (
     <>
       <PageHeader title={`Hola, ${user.name}`} subtitle={`Rol: ${ROLE_LABELS[user.role]}`} />
+      {user.role === 'escolar' && <IndicadoresEscuela />}
       <section aria-label="Calendario"><Calendario /></section>
       {user.role !== 'distrital' && user.role !== 'areal' && <><h2 class="mb-2 mt-6 text-sm font-semibold uppercase text-slate-500">Módulos</h2>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

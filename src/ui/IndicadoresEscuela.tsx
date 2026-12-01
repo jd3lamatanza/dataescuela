@@ -1,0 +1,57 @@
+import { supabase } from '../lib/supabase'
+import { useAsync } from '../lib/hooks'
+import { Alert, Card } from './kit'
+import { Icon, type IconKey } from './Icon'
+
+interface Indicadores {
+  ambito: 'directivo' | 'eoe'
+  agenda: { habiles: number; cargados: number }
+  datos: { total: number; completos: number; ficha: number[]; directivo: number[]; eoe: number[] }
+}
+
+const pct = (n: number, t: number) => (t > 0 ? Math.round((n * 100) / t) : 0)
+const tono = (p: number) => (p >= 80 ? 'bg-emerald-500' : p >= 50 ? 'bg-amber-500' : 'bg-rose-500')
+
+function Indicador({ icon, titulo, valor, detalle }: { icon: IconKey; titulo: string; valor?: number; detalle: string }) {
+  return (
+    <Card class="h-full">
+      <div class="flex items-center gap-2 text-sm font-medium text-slate-600">
+        <span class="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600"><Icon name={icon} /></span>
+        <span class="leading-tight">{titulo}</span>
+      </div>
+      {valor === undefined
+        ? <p class="mt-3 text-lg font-semibold text-slate-400">Próximamente</p>
+        : <>
+          <p class="mt-3 text-2xl font-bold text-slate-900">{valor}%</p>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={valor} aria-valuemin={0} aria-valuemax={100} aria-label={titulo}>
+            <div class={`h-full rounded-full ${tono(valor)}`} style={{ width: `${valor}%` }} />
+          </div>
+        </>}
+      <p class="mt-2 text-xs text-slate-500">{detalle}</p>
+    </Card>
+  )
+}
+
+/** Tarjetas de indicadores para el home de las cuentas escolar y eoe. */
+export function IndicadoresEscuela() {
+  const { data, error } = useAsync(async () => {
+    const { data, error } = await supabase.rpc('home_indicadores')
+    if (error) throw error
+    return data as Indicadores
+  })
+  if (error) return <div class="mb-4"><Alert tone="error">{error}</Alert></div>
+  const a = data?.agenda
+  const d = data?.datos
+  return (
+    <section aria-label="Indicadores" class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Indicador icon="calendar" titulo={`Carga de agenda ${data?.ambito === 'eoe' ? 'EOE' : 'Directivos'}`}
+        valor={a ? pct(a.cargados, a.habiles) : 0}
+        detalle={a ? `${a.cargados} de ${a.habiles} días hábiles del mes con eventos` : 'Calculando…'} />
+      <Indicador icon="school" titulo="Carga de datos de la escuela"
+        valor={d ? pct(d.completos, d.total) : 0}
+        detalle={d ? `${d.completos} de ${d.total} datos completos (escuela, directivos y EOE)` : 'Calculando…'} />
+      <Indicador icon="chart" titulo="Carga de Matrícula" detalle="Disponible próximamente" />
+      <Indicador icon="books" titulo="Trayectorias PBA" detalle="Disponible próximamente" />
+    </section>
+  )
+}
