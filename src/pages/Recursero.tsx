@@ -3,7 +3,7 @@ import * as L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
-import { buscarDireccion, estiloCategoria, promedioTxt, REPORTES_PARA_ELIMINAR, type CategoriaRecurso, type Recurso, type ResultadoDireccion } from '../lib/recursero'
+import { buscarDireccion, estiloCategoria, promedioTxt, REPORTES_PARA_ELIMINAR, type CategoriaRecurso, type ComentarioRecurso, type Recurso, type ResultadoDireccion } from '../lib/recursero'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, RowMenu, Spinner, TabBar, confirmar, toast, type TabItem } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { MapaEscolar } from './MapaEscolar'
@@ -30,7 +30,7 @@ export function Recursero() {
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLocaleLowerCase()
     return (recursos.data ?? []).filter((r) => (!categoria || String(r.categoria_id) === categoria)
-      && (!q || `${r.nombre} ${r.direccion} ${r.categoria} ${r.contacto}`.toLocaleLowerCase().includes(q)))
+      && (!q || `${r.nombre} ${r.direccion} ${r.categoria} ${r.contacto} ${r.observaciones}`.toLocaleLowerCase().includes(q)))
   }, [recursos.data, categoria, busqueda])
   const actual = recursos.data?.find((r) => r.id === ver) ?? null
 
@@ -63,7 +63,7 @@ export function Recursero() {
           <button type="button" class="min-w-0 flex-1 text-left" onClick={() => setVer(r.id)}>
             <span class="block font-semibold text-slate-900">{r.nombre}</span>
             <span class="block text-sm text-slate-600">{r.categoria} · {r.direccion}</span>
-            <span class="block text-xs text-slate-500">{promedioTxt(r)} · Cargó: {r.cargado_por}</span>
+            <span class="block text-xs text-slate-500">{promedioTxt(r)}{r.comentarios ? ` · ${r.comentarios} comentario(s)` : ''} · Cargó: {r.cargado_por}</span>
           </button>
           <RowMenu items={[{ label: 'Ver detalle', onClick: () => setVer(r.id) },
             ...(r.editable ? [{ label: 'Editar', onClick: () => setEdit(r) }, { label: 'Eliminar', onClick: () => eliminar(r), danger: true }] : [])]} />
@@ -106,6 +106,7 @@ function Detalle({ recurso: r, onClose, onChanged, onEdit, onDelete }: { recurso
       <div><dt class="text-xs uppercase text-slate-500">Email</dt><dd class="break-all">{r.email ? <a class="text-sky-700 underline" href={`mailto:${r.email}`}>{r.email}</a> : <span class="text-slate-400">Sin dato</span>}</dd></div>
       {dato('Persona de contacto', r.contacto)}
       {dato('Cargado por', `${r.cargado_por} · ${new Date(r.cargado_en).toLocaleDateString('es-AR')}`)}
+      {dato('Observaciones', r.observaciones)}
       {dato('Valoración', promedioTxt(r))}
     </dl>
     <div class="mt-4"><p class="text-sm font-medium text-slate-700">Tu valoración</p><Estrellas valor={r.mi_valoracion} onChange={valorar} /></div>
@@ -113,11 +114,42 @@ function Detalle({ recurso: r, onClose, onChanged, onEdit, onDelete }: { recurso
       <button type="button" class={BTN_SECONDARY} disabled={busy} onClick={reportar}><Icon name="alert" class="size-4" />{r.reportado ? 'Quitar mi reporte' : 'Reportar como inválido'}</button>
       <Badge tone={r.reportes >= 5 ? 'amber' : 'slate'}>Reportes: {r.reportes}/{REPORTES_PARA_ELIMINAR}</Badge>
     </div>
+    <Comentarios recursoId={r.id} onChanged={onChanged} />
     {r.editable && <div class="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
       <button type="button" class={BTN_SECONDARY} onClick={onEdit}>Editar</button>
       <button type="button" class={BTN_SECONDARY} onClick={onDelete}>Eliminar</button>
     </div>}
   </Modal>
+}
+
+function Comentarios({ recursoId, onChanged }: { recursoId: number; onChanged(): void }) {
+  const [texto, setTexto] = useState(''), [busy, setBusy] = useState(false)
+  const lista = useAsync(() => llamar<ComentarioRecurso[]>('recurso_comentarios_listar', { p_id: recursoId }), [recursoId])
+  const enviar = async (e: Event) => {
+    e.preventDefault()
+    if (!texto.trim()) return
+    setBusy(true)
+    try { await llamar('recurso_comentar', { p_id: recursoId, p_texto: texto }); setTexto(''); lista.reload(); onChanged() } catch (err) { toast.error((err as Error).message) }
+    setBusy(false)
+  }
+  const borrar = async (c: ComentarioRecurso) => {
+    if (!(await confirmar('Eliminar comentario', { ok: 'Eliminar', danger: true }))) return
+    try { await llamar('recurso_comentario_eliminar', { p_id: c.id }); lista.reload(); onChanged() } catch (err) { toast.error((err as Error).message) }
+  }
+  return <section class="mt-4 border-t border-slate-100 pt-3" aria-label="Comentarios">
+    <h3 class="text-sm font-semibold text-slate-800">Comentarios{lista.data ? ` (${lista.data.length})` : ''}</h3>
+    {lista.error && <Alert tone="error">{lista.error}</Alert>}
+    {lista.loading && !lista.data ? <Spinner /> : !lista.data?.length ? <p class="mt-2 text-sm text-slate-500">Todavía no hay comentarios.</p> :
+      <ul class="mt-2 space-y-2">{lista.data.map((c) => <li key={c.id} class="rounded-md bg-slate-50 p-2 text-sm">
+        <p class="whitespace-pre-line break-words">{c.texto}</p>
+        <p class="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500"><span>{c.autor} · {new Date(c.creado_en).toLocaleDateString('es-AR')}</span>
+          {c.eliminable && <button type="button" class="min-h-9 px-2 text-rose-700 underline" onClick={() => borrar(c)}>Eliminar</button>}</p>
+      </li>)}</ul>}
+    <form class="mt-3 space-y-2" onSubmit={enviar}>
+      <textarea class={`${FIELD} min-h-20 py-2`} aria-label="Nuevo comentario" placeholder="Escribí un comentario" maxLength={1000} value={texto} onInput={(e) => setTexto(e.currentTarget.value)} />
+      <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={busy || !texto.trim()}>Comentar</button></div>
+    </form>
+  </section>
 }
 
 function SelectorUbicacion({ lat, lng, onChange }: { lat: number | null; lng: number | null; onChange(lat: number, lng: number): void }) {
@@ -150,7 +182,7 @@ function SelectorUbicacion({ lat, lng, onChange }: { lat: number | null; lng: nu
 function Formulario({ item, categorias, onClose, onDone }: { item: Partial<Recurso>; categorias: CategoriaRecurso[]; onClose(): void; onDone(): void }) {
   const [f, setF] = useState({
     nombre: item.nombre ?? '', categoria: item.categoria_id ? String(item.categoria_id) : '', direccion: item.direccion ?? '',
-    telefono: item.telefono ?? '', email: item.email ?? '', contacto: item.contacto ?? '',
+    telefono: item.telefono ?? '', email: item.email ?? '', contacto: item.contacto ?? '', obs: item.observaciones ?? '',
   })
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(item.latitud != null && item.longitud != null ? { lat: item.latitud, lng: item.longitud } : null)
   const [resultados, setResultados] = useState<ResultadoDireccion[]>([])
@@ -173,7 +205,7 @@ function Formulario({ item, categorias, onClose, onDone }: { item: Partial<Recur
     try {
       await llamar('recurso_guardar', {
         p_id: item.id ?? null, p_nombre: f.nombre, p_categoria: Number(f.categoria), p_direccion: f.direccion, p_lat: pos.lat, p_lng: pos.lng,
-        p_telefono: f.telefono, p_email: f.email, p_contacto: f.contacto,
+        p_telefono: f.telefono, p_email: f.email, p_contacto: f.contacto, p_obs: f.obs,
       })
       toast.ok(item.id ? 'Recurso actualizado' : 'Recurso cargado')
       onDone()
@@ -189,6 +221,7 @@ function Formulario({ item, categorias, onClose, onDone }: { item: Partial<Recur
         <Lbl label="Email"><input class={FIELD} type="email" value={f.email} onInput={set('email')} maxLength={200} /></Lbl>
         <Lbl label="Persona de contacto"><input class={FIELD} value={f.contacto} onInput={set('contacto')} maxLength={150} /></Lbl>
       </div>
+      <Lbl label="Observaciones"><textarea class={`${FIELD} min-h-20 py-2`} value={f.obs} onInput={set('obs')} maxLength={1000} placeholder="Horarios, requisitos, cómo derivar, etc." /></Lbl>
       <div class="space-y-2">
         <Lbl label="Dirección (calle, número, localidad)"><div class="flex gap-2">
           <input class={FIELD} value={f.direccion} onInput={set('direccion')} required minLength={3} maxLength={250} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void buscar() } }} />

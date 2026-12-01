@@ -1,8 +1,9 @@
 export interface Recurso {
   id: number; nombre: string; categoria_id: number; categoria: string; direccion: string; latitud: number; longitud: number
-  telefono: string; email: string; contacto: string; cargado_por: string; cargado_en: string
+  telefono: string; email: string; contacto: string; observaciones: string; comentarios: number; cargado_por: string; cargado_en: string
   promedio: number | null; valoraciones: number; mi_valoracion: number | null; reportes: number; reportado: boolean; editable: boolean
 }
+export interface ComentarioRecurso { id: number; autor: string; texto: string; creado_en: string; eliminable: boolean }
 export interface CategoriaRecurso { id: number; nombre: string }
 
 export const REPORTES_PARA_ELIMINAR = 10

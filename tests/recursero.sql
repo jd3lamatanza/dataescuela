@@ -16,7 +16,7 @@ end $$;
 
 set local role authenticated;
 do $$
-declare ids uuid[]; cat bigint; rid bigint; r record; borrado boolean; i int;
+declare ids uuid[]; cat bigint; rid bigint; rid2 bigint; cid bigint; r record; borrado boolean; i int;
 begin
   select uids into ids from recursero_test;
   if has_table_privilege('authenticated', 'public.recursos', 'select') then raise exception 'Tabla expuesta'; end if;
@@ -43,6 +43,21 @@ begin
   exception when others then if sqlerrm not like '%no encontrado%' then raise; end if; end;
   begin perform public.recurso_eliminar(rid); raise exception 'Borrado ajeno';
   exception when others then if sqlerrm not like '%no encontrado%' then raise; end if; end;
+
+  rid2 := public.recurso_guardar(null, 'Con obs', cat, 'Calle 9', -34.7, -58.6, '', '', '', 'Abre de lunes a viernes');
+  if (select observaciones from public.recursos_listar() where id = rid2) <> 'Abre de lunes a viernes' then raise exception 'Observaciones'; end if;
+  perform public.recurso_comentar(rid2, 'Muy buena atención');
+  perform set_config('request.jwt.claim.sub', ids[1]::text, true);
+  perform public.recurso_comentar(rid2, 'Coincido');
+  begin perform public.recurso_comentar(rid2, '   '); raise exception 'Vacío';
+  exception when others then if sqlerrm not like '%comentario%' then raise; end if; end;
+  if (select comentarios from public.recursos_listar() where id = rid2) <> 2 then raise exception 'Conteo de comentarios'; end if;
+  select id into cid from public.recurso_comentarios_listar(rid2) where eliminable;
+  if (select count(*) from public.recurso_comentarios_listar(rid2) where eliminable) <> 1 then raise exception 'Solo el propio es eliminable'; end if;
+  perform public.recurso_comentario_eliminar(cid);
+  begin perform public.recurso_comentario_eliminar(cid); raise exception 'Doble borrado';
+  exception when others then if sqlerrm not like '%no encontrado%' then raise; end if; end;
+  perform set_config('request.jwt.claim.sub', ids[3]::text, true);
 
   -- 9 reportes distintos no eliminan; el reporte repetido no suma; el décimo elimina
   for i in 3..11 loop
