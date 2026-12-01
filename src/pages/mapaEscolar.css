@@ -87,3 +87,13 @@
   .recursero .mapa-escolar { height: max(320px, calc(100dvh - 250px)); }
 }
 .selector-ubicacion { height: 260px; width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; z-index: 0; }
+.marcador-ubicacion span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 0;
+  background: #dc2626;
+  box-shadow: 0 1px 5px #0008;
+  transform: rotate(-45deg);
+}

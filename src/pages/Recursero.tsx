@@ -13,6 +13,8 @@ const TABS: TabItem[] = [
   { id: 'lista', label: 'Recursos', icon: 'list', color: 'violet' },
 ]
 const CENTRO: L.LatLngExpression = [-34.79, -58.64]
+// El ícono por defecto de Leaflet apunta a imágenes que el empaquetador no resuelve; se dibuja con CSS.
+const ICONO_UBICACION = L.divIcon({ className: 'marcador-ubicacion', html: '<span></span>', iconSize: [28, 28], iconAnchor: [14, 28] })
 
 async function llamar<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const r = await supabase.rpc(fn, args)
@@ -171,7 +173,7 @@ function SelectorUbicacion({ lat, lng, onChange }: { lat: number | null; lng: nu
     const m = mapa.current
     if (!m || lat == null || lng == null) return
     if (!marca.current) {
-      marca.current = L.marker([lat, lng], { draggable: true }).addTo(m)
+      marca.current = L.marker([lat, lng], { draggable: true, icon: ICONO_UBICACION }).addTo(m)
       marca.current.on('dragend', () => { const p = marca.current!.getLatLng(); cb.current(p.lat, p.lng) })
     } else marca.current.setLatLng([lat, lng])
     m.setView([lat, lng], Math.max(m.getZoom(), 16))
