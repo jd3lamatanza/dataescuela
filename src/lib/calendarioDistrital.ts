@@ -1,4 +1,4 @@
-export type FuenteCalendario = 'acreditacion' | 'salida' | 'labor' | 'disposicion' | 'matricula' | 'posesion' | 'contingencia' | 'evento-escolar'
+export type FuenteCalendario = 'acreditacion' | 'salida' | 'labor' | 'disposicion' | 'matricula' | 'posesion' | 'contingencia' | 'evento-escolar' | 'agenda-directiva'
 export interface RegistroCalendario {
   id: string
   fuente: FuenteCalendario
