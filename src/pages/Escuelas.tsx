@@ -15,12 +15,17 @@ import { BRAND } from '../modules'
 import { Icon } from '../ui/Icon'
 import { cargarCuposEav, CuposEav } from '../ui/CuposEav'
 import { blanquearPin, estadosPin } from '../lib/eoePinDistrital'
+import { DeclaracionesIncompatibilidadEscuela } from './IncompatibilidadHoraria'
 
 const ORDEN: Record<string, [string, string[]]> = {
   clave: ['Clave', ['clave', 'numero']], cue: ['CUE', ['cue']], codigo: ['Código', ['codigo', 'numero']], numero: ['Número', ['numero', 'clave']],
   nivel: ['Nivel', ['nivel', 'numero']], modalidad: ['Modalidad', ['modalidad', 'numero']], localidad: ['Localidad', ['localidad', 'numero']],
 }
-const VISTAS = [{ id: 'ficha', label: 'Ficha de Escuela' }, ...(Object.keys(TIPOS) as TipoEquipo[]).map((k) => ({ id: k, label: TIPOS[k].titulo }))]
+const VISTAS = [
+  { id: 'ficha', label: 'Ficha de Escuela' },
+  ...(Object.keys(TIPOS) as TipoEquipo[]).map((k) => ({ id: k, label: TIPOS[k].titulo })),
+  { id: 'incompatibilidad', label: 'Incompatibilidad Horaria' },
+]
 const TABS: TabItem[] = [
   { id: 'escuelas', label: 'Escuelas', icon: 'school', color: 'sky' },
   { id: 'directivo', label: 'Equipos directivos', icon: 'users', color: 'cyan' },
@@ -301,7 +306,9 @@ function Detalle({ id, vista, from }: { id: number; vista: string; from: string 
           <nav class="flex gap-2 overflow-x-auto text-sm">
             {VISTAS.map((x) => <button key={x.id} onClick={() => setParams({ v: x.id === 'ficha' ? null : x.id })} class={`min-h-10 whitespace-nowrap rounded-full px-3 font-medium ${x.id === v ? 'bg-sky-600 text-white' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{x.label}</button>)}
           </nav>
-          <div class="mt-3">{v === 'ficha' ? <FichaEscuela id={id} onCancel={volver} /> : <Equipo escuelaId={id} tipo={v as TipoEquipo} />}</div>
+          <div class="mt-3">{v === 'ficha' ? <FichaEscuela id={id} onCancel={volver} />
+            : v === 'incompatibilidad' ? <DeclaracionesIncompatibilidadEscuela escuelaId={id} />
+            : <Equipo escuelaId={id} tipo={v as TipoEquipo} />}</div>
         </>
       )}
     </>

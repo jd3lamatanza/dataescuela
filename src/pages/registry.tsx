@@ -41,6 +41,7 @@ import { ReportesError } from './ReportesError'
 import { PinValidacion } from './PinValidacion'
 import { LegajoDigital } from './LegajoDigital'
 import { BuscarTrayectoria } from './BuscarTrayectoria'
+import { IncompatibilidadHoraria } from './IncompatibilidadHoraria'
 
 const Pendiente = (titulo: string) => () => (
   <>
@@ -61,6 +62,15 @@ const AccesoEoeProtegido = ({ title, Page }: { title: string; Page: ComponentTyp
     <Alert tone="warning">Por confidencialidad, este módulo solo está disponible al ingresar directamente con la cuenta EOE.</Alert>
   </>
   return <Page />
+}
+
+const IncompatibilidadProtegida = () => {
+  const { user } = useAuth()
+  if (user?.simulador) return <>
+    <PageHeader title="Incompatibilidad Horaria" />
+    <Alert tone="warning">Por confidencialidad, este módulo solo está disponible al ingresar directamente con la cuenta de tu escuela.</Alert>
+  </>
+  return <IncompatibilidadHoraria />
 }
 
 /** id de módulo (src/modules.ts) → página. Los módulos sin página muestran "en construcción". */
@@ -103,6 +113,7 @@ export const PAGES: Record<string, ComponentType> = {
   nudos: Nudos,
   'circuitos-electorales': CircuitosElectorales,
   fichas: Fichas,
+  'incompatibilidad-horaria': IncompatibilidadProtegida,
   planta: Planta,
   plantas: Plantas,
   matricula: Matricula,

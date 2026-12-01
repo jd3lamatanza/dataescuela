@@ -50,6 +50,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'nudos', label: 'Nudos', path: '/nudos', icon: 'layers', roles: ['distrital', 'areal'] },
   { id: 'circuitos-electorales', label: 'Circuitos Electorales', path: '/circuitos-electorales', icon: 'layers', roles: ['admin', 'distrital', 'areal'] },
   { id: 'fichas', label: 'Fichas de Datos', path: '/fichas', icon: 'clipboard', roles: ['escolar'], primary: true },
+  { id: 'incompatibilidad-horaria', label: 'Incompatibilidad Horaria', path: '/incompatibilidad-horaria', icon: 'shield', roles: ['escolar', 'eoe'] },
   { id: 'planes', label: 'Planes de Estudio', path: '/planes', icon: 'book', roles: ['admin'], primary: true },
   { id: 'turnos', label: 'Turnos', path: '/turnos', icon: 'clock', roles: ['admin'], primary: true },
   { id: 'inspectores', label: 'Inspectores', path: '/inspectores', icon: 'shield', roles: ['distrital'], primary: false },

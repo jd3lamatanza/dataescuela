@@ -42,3 +42,6 @@ verify_jwt = false
 
 [functions.eoe-legajo-drive]
 verify_jwt = false
+
+[functions.incompatibilidad-drive]
+verify_jwt = false
