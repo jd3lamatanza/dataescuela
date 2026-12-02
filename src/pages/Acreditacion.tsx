@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync, useDebounced } from '../lib/hooks'
 import { cargarEscuelas, fechaEvento, linkEvento, personaVacia, registrarManual, type Evento, type Persona, type Progreso } from '../lib/acreditacion'
@@ -7,20 +7,15 @@ import { buildListadoXlsx } from '../lib/escuelasListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND } from '../modules'
-import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, TabBar, confirmar, toast, type TabItem } from '../ui/kit'
+import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, confirmar, toast } from '../ui/kit'
 import { Icon, type IconKey } from '../ui/Icon'
 import { CamposAcreditacion } from './RegistroAcreditacion'
 import { useAuth } from '../lib/auth'
+import { go, useRoute } from '../lib/router'
 import { AcreditacionEscolar } from './AcreditacionEscolar'
 import type { Escuela } from '../lib/escuelaEtiqueta'
 import type { EscuelaCargo } from '../lib/acreditacionTipos'
 
-const TABS: TabItem[] = [
-  { id: 'evento', label: 'Evento', icon: 'calendar', color: 'sky' },
-  { id: 'acreditacion', label: 'Acreditación', icon: 'check', color: 'emerald' },
-  { id: 'constancias', label: 'Constancias', icon: 'note', color: 'indigo' },
-  { id: 'firmas', label: 'Firma Digital', icon: 'edit', color: 'sky' },
-]
 const errorText = (e: unknown) => e instanceof Error ? e.message : typeof e === 'object' && e !== null && 'message' in e ? String(e.message) : 'No se pudo completar la operación.'
 const datosEvento = () => ({ nombre: '', lugar: '', fecha: '', hora_inicio: '', hora_fin: '', descripcion: '' })
 const ICON_BUTTON = 'inline-flex size-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-sm hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:opacity-50'
@@ -41,29 +36,72 @@ export function Acreditacion() {
   return user.role === 'escolar' ? <AcreditacionEscolar /> : <AcreditacionDistrital areal={user.role === 'areal'} usuario={user.id} />
 }
 
+const BASE = '/acreditacion'
+const ESTADOS = { pendiente: { texto: 'Sin iniciar', tone: 'amber', icon: 'clock' }, activo: { texto: 'Acreditación activa', tone: 'green', icon: 'check' }, finalizado: { texto: 'Finalizado', tone: 'slate', icon: 'lock' } } as const
+const ORDEN_ESTADO = { activo: 0, pendiente: 1, finalizado: 2 } as const
+type Orden = 'fecha' | 'nombre' | 'estado' | 'autor'
+interface Filtros { q: string; estado: string; autor: string; orden: Orden; desc: boolean; pagina: number }
+const FILTROS_INICIALES: Filtros = { q: '', estado: '', autor: '', orden: 'fecha', desc: true, pagina: 1 }
+const POR_PAGINA = 8
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
 function AcreditacionDistrital({ areal, usuario }: { areal: boolean; usuario: string }) {
-  const [tab, setTab] = useState('evento')
+  const { params } = useRoute()
   const [firmasVersion, setFirmasVersion] = useState(0)
+  const [filtros, setFiltros] = useState<Filtros>(FILTROS_INICIALES)
   const { data, error, loading, reload } = useAsync(eventos, [])
+  const autores = useAsync(async () => {
+    const r = await supabase.rpc('acreditacion_autores')
+    if (r.error) throw r.error
+    return new Map((r.data as { id: string; nombre: string }[]).map((a) => [a.id, a.nombre]))
+  }, [])
   const firmas = useAsync(() => areal ? listarFirmas() : Promise.resolve([]), [areal, firmasVersion])
+  const vista = params.get('v') ?? ''
+  const evento = data?.find((e) => e.id === params.get('ev'))
+  const volver = () => go(BASE)
+  const nombreAutor = (e: Evento) => (e.autor_id ? autores.data?.get(e.autor_id) : null) ?? 'Jefatura Distrital'
+
+  if (vista === 'firmas') return <>
+    <BotonVolver onClick={volver} />
+    <PageHeader title="Firmas digitales" subtitle="Imágenes que se usan en las constancias de los eventos" />
+    <Firmas areal={areal} onChange={() => setFirmasVersion((v) => v + 1)} />
+  </>
+  if ((vista === 'acreditados' || (vista === 'constancias' && !areal)) && params.get('ev')) return <>
+    <BotonVolver onClick={volver} />
+    {loading && !data ? <Spinner /> : !evento ? <EmptyState title="Evento inexistente" text="No se encontró el evento solicitado." /> : <>
+      <PageHeader title={vista === 'acreditados' ? 'Acreditados' : 'Envío de constancias'} subtitle={evento.nombre} />
+      <ResumenEvento evento={evento} autor={nombreAutor(evento)} />
+      {vista === 'acreditados' ? <Personas key={evento.id} evento={evento} manual={!areal} areal={areal} /> : <Envios key={evento.id} evento={evento} reloadEventos={reload} onBusyChange={() => {}} />}
+    </>}
+  </>
   return <>
-    <PageHeader title="Acreditación" subtitle="Asistencia y constancias de eventos" />
-    <TabBar label="Acreditación" items={areal ? TABS.filter((t) => t.id !== 'constancias') : TABS} active={tab} onChange={setTab} />
+    <PageHeader title="Acreditación" subtitle="Eventos, asistencia y constancias" />
     {error && <Alert tone="error">{error}</Alert>}
     {areal && firmas.error && <Alert tone="error">{firmas.error}</Alert>}
-    {loading && !data ? <Spinner /> : data && <>
-      {tab === 'evento' && <Eventos eventos={data} reload={reload} areal={areal} usuario={usuario} tieneFirma={!areal || !!firmas.data?.length} />}
-      {tab === 'acreditacion' && <Listado eventos={data} areal={areal} />}
-      {!areal && tab === 'constancias' && <Constancias eventos={data} reloadEventos={reload} />}
-      {tab === 'firmas' && <Firmas areal={areal} onChange={() => setFirmasVersion((v) => v + 1)} />}
-    </>}
+    {loading && !data ? <Spinner /> : data && <Eventos eventos={data} reload={reload} areal={areal} usuario={usuario} tieneFirma={!areal || !!firmas.data?.length} filtros={filtros} onFiltros={setFiltros} autores={autores.data ?? new Map()} nombreAutor={nombreAutor} />}
   </>
 }
 
-function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma }: { eventos: Evento[]; reload(): void; areal: boolean; usuario: string; tieneFirma: boolean }) {
+function BotonVolver({ onClick }: { onClick(): void }) {
+  return <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={onClick}><Icon name="chevl" class="size-5" />Volver a eventos</button>
+}
+
+function ResumenEvento({ evento, autor }: { evento: Evento; autor: string }) {
+  const est = ESTADOS[evento.estado as keyof typeof ESTADOS] ?? ESTADOS.pendiente
+  return <Card class="mb-4"><div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="min-w-0 space-y-1 text-sm text-slate-600">
+      <p class="flex items-start gap-1.5"><Icon name="calendar" class="mt-0.5 size-4 shrink-0" />{fechaEvento(evento)} · {evento.lugar}</p>
+      <p class="flex items-start gap-1.5"><Icon name="user-settings" class="mt-0.5 size-4 shrink-0" />Autor: {autor}</p>
+    </div>
+    <Badge tone={est.tone}><Icon name={est.icon} class="mr-1 size-4" />{est.texto}</Badge>
+  </div></Card>
+}
+
+function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, onFiltros, autores, nombreAutor }: { eventos: Evento[]; reload(): void; areal: boolean; usuario: string; tieneFirma: boolean; filtros: Filtros; onFiltros(f: Filtros): void; autores: Map<string, string>; nombreAutor(e: Evento): string }) {
   const [editando, setEditando] = useState<Evento | 'nuevo' | null>(null)
   const [qr, setQr] = useState<Evento | null>(null)
   const [configurando, setConfigurando] = useState<Evento | null>(null)
+  const cambiar = (patch: Partial<Filtros>) => onFiltros({ ...filtros, pagina: 1, ...patch })
   const cambiarEstado = async (e: Evento, estado: 'activo' | 'finalizado') => {
     const texto = estado === 'finalizado' ? (areal ? 'Se cerrará la acreditación por QR.' : 'Se cerrará la acreditación por QR. Podrás agregar personas manualmente y enviar constancias.') : 'Se habilitará nuevamente la acreditación mediante el QR.'
     if (!(await confirmar(estado === 'finalizado' ? 'Finalizar evento' : 'Iniciar acreditación', { text: texto }))) return
@@ -75,17 +113,65 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma }: { event
     const r = await supabase.rpc('acreditacion_eliminar_evento', { p_id: e.id })
     if (r.error) toast.error(r.error.message); else { toast.ok('Evento eliminado'); reload() }
   }
+  const idsAutores = [...new Set(lista.map((e) => e.autor_id ?? ''))]
+  const visibles = useMemo(() => {
+    const q = sinTildes(filtros.q.trim())
+    const filas = lista.filter((e) => (!filtros.estado || e.estado === filtros.estado) && (!filtros.autor || (e.autor_id ?? '') === filtros.autor)
+      && (!q || sinTildes(`${e.nombre} ${e.lugar} ${nombreAutor(e)}`).includes(q)))
+    const clave = (e: Evento) => filtros.orden === 'nombre' ? sinTildes(e.nombre) : filtros.orden === 'autor' ? sinTildes(nombreAutor(e))
+      : filtros.orden === 'estado' ? ORDEN_ESTADO[e.estado as keyof typeof ORDEN_ESTADO] ?? 9 : `${e.fecha} ${e.hora_inicio}`
+    return filas.sort((a, b) => { const x = clave(a), y = clave(b); return (x < y ? -1 : x > y ? 1 : 0) * (filtros.desc ? -1 : 1) })
+  }, [lista, filtros.q, filtros.estado, filtros.autor, filtros.orden, filtros.desc, autores])
+  const pagina = visibles.slice((filtros.pagina - 1) * POR_PAGINA, filtros.pagina * POR_PAGINA)
+  const ir = (v: string, e?: Evento) => go(`${BASE}?v=${v}${e ? `&ev=${e.id}` : ''}`)
+
   return <>
     {areal && !tieneFirma && <div class="mb-3"><Alert tone="info">Cargá tu firma digital para crear o gestionar tus eventos.</Alert></div>}
-    <div class="mb-3 flex justify-end"><button class={BTN_PRIMARY} disabled={!tieneFirma} onClick={() => setEditando('nuevo')}><Icon name="plus" />Crear evento</button></div>
-    {!lista.length ? <EmptyState title="Todavía no hay eventos" text="Creá un evento para comenzar." /> : <div class="space-y-3">{lista.map((e) => <Card key={e.id}>
-      <div class="flex flex-wrap items-start justify-between gap-4"><div class="min-w-0 flex-1"><h2 class="font-semibold text-slate-900">{e.nombre}</h2><p class="mt-1 flex items-start gap-1.5 text-sm text-slate-600"><Icon name="calendar" class="mt-0.5 size-4 shrink-0" />{fechaEvento(e)} · {e.lugar}</p><p class="mt-1 text-sm text-slate-600">{e.descripcion}</p><div class="mt-2"><Badge tone={e.estado === 'activo' ? 'green' : e.estado === 'finalizado' ? 'slate' : 'amber'}><Icon name={e.estado === 'activo' ? 'check' : e.estado === 'finalizado' ? 'lock' : 'clock'} class="mr-1 size-4" />{e.estado === 'activo' ? 'Acreditación activa' : e.estado === 'finalizado' ? 'Finalizado' : 'Sin iniciar'}</Badge></div></div>
-      <div class="flex flex-wrap gap-2"><AccionIcono icon="grid" label={`Compartir QR de ${e.nombre}`} onClick={() => setQr(e)} />
-        {!areal && !e.firmas_configuradas && <button type="button" class={BTN_SECONDARY} onClick={() => setConfigurando(e)}><Icon name="edit" />Configurar firmas</button>}
-        {(!areal || e.autor_id === usuario) && <>{e.estado !== 'finalizado' && <><AccionIcono icon="edit" disabled={!tieneFirma} label={`Editar ${e.nombre}`} onClick={() => setEditando(e)} /><AccionIcono icon="trash" disabled={!tieneFirma} label={`Eliminar ${e.nombre}`} danger onClick={() => eliminar(e)} /></>}
-        <AccionIcono icon={e.estado === 'activo' ? 'lock' : 'power'} disabled={!tieneFirma} label={`${e.estado === 'activo' ? 'Finalizar evento' : e.estado === 'finalizado' ? 'Reabrir evento' : 'Iniciar acreditación'}: ${e.nombre}`} onClick={() => cambiarEstado(e, e.estado === 'activo' ? 'finalizado' : 'activo')} /></>}
-      </div></div>
-    </Card>)}</div>}
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+      <div class="relative min-w-0 flex-1 basis-56"><Icon name="search" class="pointer-events-none absolute left-3 top-3 size-5 text-slate-400" /><input class={`${FIELD} pl-10`} type="search" aria-label="Buscar eventos" placeholder="Buscar por evento, lugar o autor" value={filtros.q} onInput={(e) => cambiar({ q: e.currentTarget.value })} /></div>
+      <button type="button" class={BTN_SECONDARY} onClick={() => ir('firmas')}><Icon name="edit" />Firmas digitales</button>
+      <button class={BTN_PRIMARY} disabled={!tieneFirma} onClick={() => setEditando('nuevo')}><Icon name="plus" />Crear evento</button>
+    </div>
+    <div class="mb-4 grid gap-2 sm:grid-cols-4">
+      <select class={FIELD} aria-label="Estado" value={filtros.estado} onChange={(e) => cambiar({ estado: e.currentTarget.value })}>
+        <option value="">Estado: todos</option><option value="pendiente">Sin iniciar</option><option value="activo">Acreditación activa</option><option value="finalizado">Finalizado</option>
+      </select>
+      <select class={FIELD} aria-label="Autor" value={filtros.autor} onChange={(e) => cambiar({ autor: e.currentTarget.value })}>
+        <option value="">Autor: todos</option>
+        {idsAutores.map((id) => <option key={id} value={id}>{id ? autores.get(id) ?? 'Usuario' : 'Jefatura Distrital'}{id === usuario ? ' (yo)' : ''}</option>)}
+      </select>
+      <select class={FIELD} aria-label="Ordenar por" value={filtros.orden} onChange={(e) => cambiar({ orden: e.currentTarget.value as Orden })}>
+        <option value="fecha">Ordenar por fecha</option><option value="nombre">Ordenar por nombre</option><option value="estado">Ordenar por estado</option><option value="autor">Ordenar por autor</option>
+      </select>
+      <button type="button" class={BTN_SECONDARY} onClick={() => cambiar({ desc: !filtros.desc, pagina: filtros.pagina })}><Icon name={filtros.desc ? 'arrow-down' : 'arrow-up'} />{filtros.desc ? 'Descendente' : 'Ascendente'}</button>
+    </div>
+    {!lista.length ? <EmptyState title="Todavía no hay eventos" text="Creá un evento para comenzar." /> : !visibles.length ? <EmptyState title="Sin resultados" text="Ningún evento coincide con los filtros." /> : <ul class="space-y-3">{pagina.map((e) => {
+      const est = ESTADOS[e.estado as keyof typeof ESTADOS] ?? ESTADOS.pendiente
+      const [anio, mes, dia] = e.fecha.split('-')
+      const propio = !areal || e.autor_id === usuario
+      return <li key={e.id}><Card>
+        <div class="flex gap-3">
+          <div class="flex size-14 shrink-0 flex-col items-center justify-center rounded-xl bg-sky-50 text-sky-800"><span class="text-xl font-bold leading-none">{dia}</span><span class="text-[11px] uppercase">{new Intl.DateTimeFormat('es-AR', { month: 'short', timeZone: 'UTC' }).format(new Date(`${anio}-${mes}-${dia}T00:00:00Z`))}</span></div>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-start justify-between gap-2"><h2 class="min-w-0 break-words font-semibold text-slate-900">{e.nombre}</h2><Badge tone={est.tone}><Icon name={est.icon} class="mr-1 size-4" />{est.texto}</Badge></div>
+            <p class="mt-1 text-sm text-slate-600">{e.hora_inicio.slice(0, 5)} a {e.hora_fin.slice(0, 5)} · {e.lugar}</p>
+            <p class="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500"><Icon name="user-settings" class="size-4 shrink-0" />Autor: {nombreAutor(e)}</p>
+            {e.descripcion && <p class="mt-1 line-clamp-2 text-sm text-slate-500">{e.descripcion}</p>}
+          </div>
+        </div>
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+          <button type="button" class={BTN_SECONDARY} onClick={() => ir('acreditados', e)}><Icon name="users" />Acreditados</button>
+          {!areal && <button type="button" class={BTN_SECONDARY} onClick={() => ir('constancias', e)}><Icon name="send" />Constancias</button>}
+          {!areal && !e.firmas_configuradas && <button type="button" class={BTN_SECONDARY} onClick={() => setConfigurando(e)}><Icon name="edit" />Configurar firmas</button>}
+          <span class="ml-auto flex flex-wrap gap-2">
+            <AccionIcono icon="grid" label={`Compartir QR de ${e.nombre}`} onClick={() => setQr(e)} />
+            {propio && <>{e.estado !== 'finalizado' && <><AccionIcono icon="edit" disabled={!tieneFirma} label={`Editar ${e.nombre}`} onClick={() => setEditando(e)} /><AccionIcono icon="trash" disabled={!tieneFirma} label={`Eliminar ${e.nombre}`} danger onClick={() => eliminar(e)} /></>}
+              <AccionIcono icon={e.estado === 'activo' ? 'lock' : 'power'} disabled={!tieneFirma} label={`${e.estado === 'activo' ? 'Finalizar evento' : e.estado === 'finalizado' ? 'Reabrir evento' : 'Iniciar acreditación'}: ${e.nombre}`} onClick={() => cambiarEstado(e, e.estado === 'activo' ? 'finalizado' : 'activo')} /></>}
+          </span>
+        </div>
+      </Card></li>
+    })}</ul>}
+    <Pager page={filtros.pagina} total={visibles.length} size={POR_PAGINA} onPage={(p) => onFiltros({ ...filtros, pagina: p })} />
     {editando && <EventoForm evento={editando === 'nuevo' ? null : editando} onClose={() => setEditando(null)} onDone={() => { setEditando(null); reload() }} />}
     {qr && <EventoQr evento={qr} onClose={() => setQr(null)} />}
     {configurando && <ConfigurarFirmas evento={configurando} onClose={() => setConfigurando(null)} onDone={() => { setConfigurando(null); reload() }} />}
@@ -134,15 +220,6 @@ function EventoQr({ evento, onClose }: { evento: Evento; onClose(): void }) {
     <a class="block break-all text-sm text-sky-700 underline" href={url}>{url}</a>
     {qr && <a class={BTN_PRIMARY} href={qr} download={`qr-acreditacion-${evento.id}.png`}><Icon name="download" />Descargar QR</a>}
   </div></Modal>
-}
-
-function Listado({ eventos: lista, areal = false }: { eventos: Evento[]; areal?: boolean }) {
-  const [id, setId] = useState('')
-  const evento = lista.find((e) => e.id === id)
-  return <>
-    <Lbl label="Evento"><select class={FIELD} value={id} onChange={(e) => setId(e.currentTarget.value)}><option value="">Seleccioná un evento</option>{lista.map((e) => <option key={e.id} value={e.id}>{e.nombre} · {fechaEvento(e)} · {e.estado === 'activo' ? 'Activo' : e.estado === 'finalizado' ? 'Finalizado' : 'Sin iniciar'}</option>)}</select></Lbl>
-    {evento && <Personas key={id} evento={evento} manual={!areal} areal={areal} />}
-  </>
 }
 
 async function enviarConstancia(evento: string, persona: number) {
@@ -306,16 +383,6 @@ function ConfigurarFirmas({ evento, onClose, onDone }: { evento: Evento; onClose
   </Modal>
 }
 
-function Constancias({ eventos: lista, reloadEventos }: { eventos: Evento[]; reloadEventos(): void }) {
-  const [id, setId] = useState('')
-  const [enviando, setEnviando] = useState(false)
-  const evento = lista.find((e) => e.id === id)
-  return <div class="space-y-4">
-    <Lbl label="Evento"><select class={FIELD} disabled={enviando} value={id} onChange={(e) => setId(e.currentTarget.value)}><option value="">Seleccioná un evento</option>{lista.map((e) => <option value={e.id}>{e.nombre} · {fechaEvento(e)}</option>)}</select></Lbl>
-    {evento && <Envios key={evento.id} evento={evento} reloadEventos={reloadEventos} onBusyChange={setEnviando} />}
-  </div>
-}
-
 function Firmas({ areal, onChange }: { areal: boolean; onChange?(): void }) {
   const { user } = useAuth()
   const { data, error, loading, reload } = useAsync(listarFirmas, [])
@@ -375,7 +442,7 @@ function Envios({ evento, reloadEventos, onBusyChange }: { evento: Evento; reloa
   }
   const enviar = async () => {
     if (evento.estado !== 'finalizado') { setError('Debés confirmar la finalización del evento antes de enviar constancias.'); return }
-    if (!evento.firmas_configuradas) { setError('Configurá las firmas de este evento desde la pestaña Evento.'); return }
+    if (!evento.firmas_configuradas) { setError('Configurá las firmas de este evento desde la lista de eventos.'); return }
     if (!(await confirmar('Enviar constancias', { text: 'Se enviarán hasta 100 constancias pendientes, una a la vez. Un reintento de un envío sin confirmar podría duplicar el correo.', ok: 'Iniciar envío' }))) return
     setError(''); setBusy(true); onBusyChange(true)
     try {
@@ -398,7 +465,7 @@ function Envios({ evento, reloadEventos, onBusyChange }: { evento: Evento; reloa
   return <div class="space-y-4">
     <Card title="Envío de constancias">
       {evento.estado !== 'finalizado' && <div class="mb-3"><Alert tone="warning">Confirmá la finalización del evento para habilitar el envío. El QR dejará de aceptar registros.</Alert></div>}
-      {!evento.firmas_configuradas && <div class="mb-3"><Alert tone="warning">Configurá las firmas de este evento desde la pestaña Evento.</Alert></div>}
+      {!evento.firmas_configuradas && <div class="mb-3"><Alert tone="warning">Configurá las firmas de este evento desde la lista de eventos.</Alert></div>}
       {error && <div class="mb-3"><Alert tone="error">{error}</Alert></div>}
       {progreso.error && <Alert tone="error">{progreso.error}</Alert>}
       {valor && <div class="space-y-2"><p class="flex flex-wrap items-center gap-2 font-semibold"><Icon name="send" class="size-5 text-sky-600" />{valor.enviados} de {valor.total} enviados · {valor.pendientes} pendientes</p>
