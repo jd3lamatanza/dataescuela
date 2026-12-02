@@ -5,6 +5,7 @@ import { Usuarios } from './Usuarios'
 import { Simulado } from './Simulado'
 import { Turnos } from './Turnos'
 import { Feriados } from './Feriados'
+import { AgendaSupervisionDistrital } from './AgendaSupervisionDistrital'
 import { Inspectores } from './Inspectores'
 import { Perfil } from './Perfil'
 import { Agenda } from './Agenda'
@@ -97,6 +98,7 @@ export const PAGES: Record<string, ComponentType> = {
   'agenda-eoe': () => <AgendaEquipo ambito="eoe" />,
   'agenda-eoes': () => <AgendaSupervision ambito="eoe" />,
   'agenda-distrito': Agenda,
+  'agenda-supervision-distrito': AgendaSupervisionDistrital,
   labores: Labores,
   eav: EscuelaVerano,
   'eav-escolar': EscuelaVeranoEscolar,

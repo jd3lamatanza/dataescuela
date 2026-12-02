@@ -72,6 +72,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'salidas-areal', label: 'Salida Educativa', path: '/salidas-areal', icon: 'bus', roles: ['areal'], primary: true },
   { id: 'agenda-areal', label: 'Agenda Anticipada', path: '/agenda-areal', icon: 'calendar', roles: ['areal'], primary: true },
   { id: 'agenda-distrito', label: 'Agenda Anticipada', path: '/agenda-distrito', icon: 'calendar', roles: ['distrital'], primary: true },
+  { id: 'agenda-supervision-distrito', label: 'Supervisión de Agendas', path: '/agenda-supervision-distrito', icon: 'calendar', roles: ['distrital'] },
   { id: 'agenda-directiva', label: 'Agenda Directiva', path: '/agenda-directiva', icon: 'calendar', roles: ['escolar'] },
   { id: 'agenda-eoe', label: 'Agenda EOE', path: '/agenda-eoe', icon: 'calendar', roles: ['eoe'] },
   { id: 'agenda-eoes', label: 'Agenda de EOE', path: '/agenda-eoes', icon: 'calendar', roles: ['areal'] },

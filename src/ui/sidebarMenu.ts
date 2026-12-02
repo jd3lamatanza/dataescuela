@@ -41,7 +41,7 @@ export const ESTILOS_MODULOS: Record<string, Apariencia> = {
   'mis-proyectos': estilo('book', '#9f1239', '#fda4af'),
   'proyectos-escolares': estilo('books', '#115e59', '#99f6e4'),
   'proyectos-areales': estilo('folder-star', '#78350f', '#fcd34d'),
-  'agenda-areal': agenda, 'agenda-distrito': agenda,
+  'agenda-areal': agenda, 'agenda-distrito': agenda, 'agenda-supervision-distrito': agenda,
   labores, 'labores-distrito': labores,
   eav: verano, 'eav-escolar': verano,
   'ayuda-escolar': estilo('help', '#075985', '#bae6fd'),
