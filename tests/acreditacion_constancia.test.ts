@@ -17,7 +17,7 @@ Deno.test('genera una constancia A5 con imágenes y datos extensos', async () =>
   const firma = await imagen('pba-logo.png')
   const pdf = await generarConstancia(
     { nombre: 'Encuentro '.repeat(20), lugar: 'Escuela '.repeat(25), fecha: '2026-11-16', hora_inicio: '10:00:00', hora_fin: '12:00:00' },
-    { nombre: 'Apellido '.repeat(22), cargo: 'Docente '.repeat(10), escuela: 'EP 10 Escuela del Sol' },
+    { nombre: 'Apellido '.repeat(22), dni: '01234567', cargo: 'Docente '.repeat(10), escuela: 'EP 10 Escuela del Sol' },
     [firma, firma],
   )
   const documento = await PDFDocument.load(pdf)
@@ -35,7 +35,7 @@ Deno.test('una constancia contiene las cuatro escuelas y sus cargos incluso con 
   const firma = await imagen('icon-192.png')
   const pdf = await generarConstancia(
     { nombre: 'Encuentro '.repeat(19), lugar: 'Lugar '.repeat(32), fecha: '2026-11-16', hora_inicio: '10:00', hora_fin: '12:00' },
-    { nombre: 'Persona '.repeat(24), cargo: 'CargoUno ' + 'cargo '.repeat(30), escuela: 'EscuelaUno ' + 'sede '.repeat(32),
+    { nombre: 'Persona '.repeat(24), dni: '01234567', cargo: 'CargoUno ' + 'cargo '.repeat(30), escuela: 'EscuelaUno ' + 'sede '.repeat(32),
       adicionales: [
         { cargo: 'CargoDos ' + 'cargo '.repeat(30), escuela: 'EscuelaDos ' + 'sede '.repeat(32) },
         { cargo: 'CargoTres ' + 'cargo '.repeat(30), escuela: 'EscuelaTres ' + 'sede '.repeat(32) },
@@ -51,7 +51,7 @@ Deno.test('una constancia contiene las cuatro escuelas y sus cargos incluso con 
       if (Number(m[1]) < 150 || Number(m[1]) > 410) throw new Error('Texto fuera del área de contenido')
       return new TextDecoder('windows-1252').decode(Uint8Array.from(m[2].match(/../g)!, (n) => parseInt(n, 16)))
     })).join(' ')
-  for (const dato of ['CargoUno', 'EscuelaUno', 'CargoDos', 'EscuelaDos', 'CargoTres', 'EscuelaTres', 'CargoCuatro', 'EscuelaCuatro']) {
+  for (const dato of ['DNI 01234567', 'CargoUno', 'EscuelaUno', 'CargoDos', 'EscuelaDos', 'CargoTres', 'EscuelaTres', 'CargoCuatro', 'EscuelaCuatro']) {
     if (!texto.includes(dato)) throw new Error(`Falta ${dato}`)
   }
   if (!operaciones.at(-1)?.includes('/Image')) throw new Error('Falta la firma al final')
@@ -61,14 +61,14 @@ Deno.test('incluye cargo y escuela y ubica sellos grandes justo después del tex
   const firma = await imagen('icon-192.png')
   const pdf = await generarConstancia(
     { nombre: 'Encuentro de docentes', lugar: 'Escuela central', fecha: '2026-11-16', hora_inicio: '10:00', hora_fin: '12:00' },
-    { nombre: 'Ana Perez', cargo: 'Directora', escuela: 'EP 10 Escuela del Sol' },
+    { nombre: 'Ana Perez', dni: '01234567', cargo: 'Directora', escuela: 'EP 10 Escuela del Sol' },
     [firma, firma],
   )
   const operaciones = contenido(await PDFDocument.load(pdf))
   const textos = [...operaciones.matchAll(/1 0 0 1 45 ([\d.]+) Tm\n<([0-9A-F]+)> Tj/g)]
   const texto = textos.map((m) => new TextDecoder('windows-1252').decode(Uint8Array.from(m[2].match(/../g)!, (n) => parseInt(n, 16)))).join(' ')
-  if (!texto.includes('Se deja constancia que Ana Perez con cargo Directora en EP 10 Escuela del Sol ha participado de Encuentro de docentes')) {
-    throw new Error('La constancia no incluye el cargo y la escuela en el cuerpo.')
+  if (!texto.includes('Se deja constancia que Ana Perez, DNI 01234567, con cargo Directora en EP 10 Escuela del Sol ha participado de Encuentro de docentes')) {
+    throw new Error('La constancia no incluye el DNI, el cargo y la escuela en el cuerpo.')
   }
   const posiciones = [...operaciones.matchAll(/1 0 0 1 ([\d.]+) ([\d.]+) cm\n1 0 0 1 0 0 cm\n([\d.]+) 0 0 ([\d.]+) 0 0 cm\n1 0 0 1 0 0 cm\n\/Image/g)]
   const ultimaLinea = Number(textos.at(-1)?.[1])

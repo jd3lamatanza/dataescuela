@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'npm:pdf-lib@1.17.1'
 
 export type EventoConstancia = { nombre: string; lugar: string; fecha: string; hora_inicio: string; hora_fin: string }
-export type PersonaConstancia = { nombre: string; cargo: string; escuela: string; adicionales?: { cargo: string; escuela: string }[] }
+export type PersonaConstancia = { nombre: string; dni: string; cargo: string; escuela: string; adicionales?: { cargo: string; escuela: string }[] }
 export type FirmaConstancia = { mime: string; base64: string }
 
 function lineas(texto: string, font: PDFFont, size: number, width: number) {
@@ -41,7 +41,7 @@ export async function generarConstancia(evento: EventoConstancia, persona: Perso
   const cargos = [{ cargo: persona.cargo, escuela: persona.escuela }, ...(persona.adicionales ?? [])]
     .map((e) => `con cargo ${e.cargo} en ${e.escuela}`).join('; ')
   const textos = [
-    `Se deja constancia que ${persona.nombre} ${cargos} ha participado de ${evento.nombre} realizada el día ${fecha[2]}/${fecha[1]}/${fecha[0]} en el horario de ${evento.hora_inicio.slice(0, 5)} a ${evento.hora_fin.slice(0, 5)} en ${evento.lugar} a los efectos de ser presentada ante quien corresponda.`,
+    `Se deja constancia que ${persona.nombre}, DNI ${persona.dni}, ${cargos} ha participado de ${evento.nombre} realizada el día ${fecha[2]}/${fecha[1]}/${fecha[0]} en el horario de ${evento.hora_inicio.slice(0, 5)} a ${evento.hora_fin.slice(0, 5)} en ${evento.lugar} a los efectos de ser presentada ante quien corresponda.`,
     `Se extiende la presente a los ${parte('day')} del mes de ${parte('month')} de ${parte('year')}.`,
   ]
   let size = 11

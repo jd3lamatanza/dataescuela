@@ -9,14 +9,14 @@ function servicio() {
   const llamadas = []
   const datos = {
     acreditacion_eventos: { nombre: 'Evento ficticio', lugar: 'Lugar', fecha: '2099-01-01', hora_inicio: '10:00', hora_fin: '11:00' },
-    acreditacion_personas: { nombre: 'Persona ficticia', email: 'ejemplo@abc.gob.ar', cargo: 'Directora', escuela_id: 1, escuela_externa: null },
+    acreditacion_personas: { nombre: 'Persona ficticia', dni: '01234567', email: 'ejemplo@abc.gob.ar', cargo: 'Directora', escuela_id: 1, escuela_externa: null },
     acreditacion_escuelas_adicionales: [{ orden: 2, cargo: 'Docente', escuela_id: null, escuela_externa: 'Escuela externa' }],
     escuelas: { id: 1, clave: 'Escuela ficticia' },
   }
   const admin = {
     from: (tabla) => {
       const cadena = {
-        select: () => cadena, eq: () => cadena,
+        select: (columnas) => { llamadas.push({ tabla, columnas }); return cadena }, eq: () => cadena,
         single: async () => ({ data: datos[tabla], error: null }),
         order: async () => ({ data: datos[tabla], error: null }),
       }
@@ -37,8 +37,10 @@ function servicio() {
 test('la constancia usa las firmas fijas del evento y todas las escuelas asociadas', async () => {
   const s = servicio()
   await s.preparar()
-  assert.equal(s.llamadas[0].name, 'acreditacion_firmas_evento_datos')
-  assert.equal(s.llamadas[0].args.p_evento, 'evento')
+  const firmas = s.llamadas.find((llamada) => llamada.name === 'acreditacion_firmas_evento_datos')
+  assert.equal(firmas.args.p_evento, 'evento')
+  assert.ok(s.llamadas.find((llamada) => llamada.tabla === 'acreditacion_personas').columnas.split(',').includes('dni'))
+  assert.equal(s.generado[1].dni, '01234567')
   assert.equal(s.generado[1].escuela, 'Escuela ficticia')
   assert.equal(s.generado[1].adicionales[0].escuela, 'Escuela externa')
   assert.equal(s.generado[1].adicionales[0].cargo, 'Docente')
