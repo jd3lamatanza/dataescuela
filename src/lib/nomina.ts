@@ -23,7 +23,8 @@ export async function parseNomina(buf: ArrayBuffer, codigo: string): Promise<Nom
   }
   const ws = wb.Sheets[wb.SheetNames[0]]
   if (!ws?.['!ref']) throw new Error('El archivo no tiene datos')
-  const last = XLSX.utils.decode_range(ws['!ref']).e.r + 1
+  const range = XLSX.utils.decode_range(ws['!ref'])
+  const last = range.e.r + 1
   if (last > 3000) throw new Error('El archivo es demasiado grande')
   const val = (col: string, row: number) => String(ws[col + row]?.v ?? '').replace(/\s+/g, ' ').trim()
 
@@ -43,12 +44,24 @@ export async function parseNomina(buf: ArrayBuffer, codigo: string): Promise<Nom
     if (/tipo de secci/i.test(d)) {
       const seccion = d[0].toUpperCase()
       if (!inicial && !curso) throw new Error(`Falta el curso sobre la sección de la fila ${r} (celda combinada D:N)`)
-      if (!/nombre/i.test(val('H', r + 2)) || !/documento/i.test(val('I', r + 2))) throw new Error(`Formato inesperado: no se encontró la nómina de la sección ${seccion} (fila ${r + 2})`)
-      secciones++
-      for (let i = r + 3; val('H', i); i++) {
-        if (/baja/i.test(val('G', i))) { bajas++; continue }
-        rows.push({ dni: val('I', i).replace(/\D/g, ''), nombre: val('H', i).slice(0, 120), curso: inicial ? seccion : curso + seccion })
+      const columnas = { nombre: [] as string[], documento: [] as string[], estado: [] as string[] }
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const col = XLSX.utils.encode_col(c)
+        const titulo = val(col, r + 2).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+        if (/\bnombre\b/.test(titulo)) columnas.nombre.push(col)
+        if (/\bdocumento\b/.test(titulo)) columnas.documento.push(col)
+        if (/\bestado\b/.test(titulo) && /\binscripcion\b/.test(titulo)) columnas.estado.push(col)
       }
+      if (columnas.nombre.length !== 1 || columnas.documento.length !== 1 || columnas.estado.length > 1 || columnas.nombre[0] === columnas.documento[0]) {
+        throw new Error(`Formato inesperado: no se pudieron identificar las columnas de la nómina de la sección ${seccion} (fila ${r + 2})`)
+      }
+      secciones++
+      let i = r + 3
+      for (; i <= last && val(columnas.nombre[0], i); i++) {
+        if (columnas.estado[0] && /baja/i.test(val(columnas.estado[0], i))) { bajas++; continue }
+        rows.push({ dni: val(columnas.documento[0], i).replace(/\D/g, ''), nombre: val(columnas.nombre[0], i).slice(0, 120), curso: inicial ? seccion : curso + seccion })
+      }
+      r = i - 1
     } else if (!/turno/i.test(d) && d.length <= 10) {
       curso = d
     }
