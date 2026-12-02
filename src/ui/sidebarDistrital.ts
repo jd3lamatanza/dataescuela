@@ -42,6 +42,7 @@ const CATEGORIA_POR_MODULO: Record<string, CategoriaDistrital> = {
   simulado: 'sistema',
   'usuarios-distrito': 'sistema',
   configuracion: 'sistema',
+  feriados: 'sistema',
   'ayuda-distrital': 'sistema',
   'reportes-error': 'sistema',
 }
