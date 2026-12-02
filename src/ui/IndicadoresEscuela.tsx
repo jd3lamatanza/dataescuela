@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { Alert, Card } from './kit'
+import { href } from '../lib/router'
 import { Icon, type IconKey } from './Icon'
 
 interface Indicadores {
@@ -12,14 +13,16 @@ interface Indicadores {
 const pct = (n: number, t: number) => (t > 0 ? Math.round((n * 100) / t) : 0)
 const tono = (p: number) => (p >= 80 ? 'bg-emerald-500' : p >= 50 ? 'bg-amber-500' : 'bg-rose-500')
 
-function Indicador({ icon, titulo, valor, detalle }: { icon: IconKey; titulo: string; valor?: number; detalle: string }) {
-  return (
-    <Card class="h-full">
+function Indicador({ icon, titulo, valor, detalle, cantidad, href: enlace }: { icon: IconKey; titulo: string; valor?: number; detalle: string; cantidad?: number; href?: string }) {
+  const tarjeta = (
+    <Card class={`h-full ${enlace ? 'transition group-hover:border-sky-300 group-hover:shadow' : ''}`}>
       <div class="flex items-center gap-2 text-sm font-medium text-slate-600">
         <span class="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600"><Icon name={icon} /></span>
         <span class="leading-tight">{titulo}</span>
       </div>
-      {valor === undefined
+      {cantidad !== undefined
+        ? <p class="mt-3 text-2xl font-bold text-slate-900">{cantidad}</p>
+        : valor === undefined
         ? <p class="mt-3 text-lg font-semibold text-slate-400">Próximamente</p>
         : <>
           <p class="mt-3 text-2xl font-bold text-slate-900">{valor}%</p>
@@ -29,6 +32,31 @@ function Indicador({ icon, titulo, valor, detalle }: { icon: IconKey; titulo: st
         </>}
       <p class="mt-2 text-xs text-slate-500">{detalle}</p>
     </Card>
+  )
+  return enlace ? <a href={href(enlace)} class="group block">{tarjeta}</a> : tarjeta
+}
+
+interface IndicadoresAreal { habiles: number; labores: number; agenda: number; salidas: number; contingencias: number }
+
+/** Tarjetas de indicadores para el home del rol areal. */
+export function IndicadoresAreal() {
+  const { data, error } = useAsync(async () => {
+    const { data, error } = await supabase.rpc('home_indicadores_areal')
+    if (error) throw error
+    return data as IndicadoresAreal
+  })
+  if (error) return <div class="mb-4"><Alert tone="error">{error}</Alert></div>
+  const d = data
+  const dias = (n: number) => `${n} de ${d?.habiles ?? 0} días hábiles de los últimos 30 días`
+  return (
+    <section aria-label="Indicadores" class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Indicador icon="clipboard" titulo="Carga de labores (30 días)" valor={d ? pct(d.labores, d.habiles) : 0}
+        detalle={d ? dias(d.labores) + ' con labores' : 'Calculando…'} href="/labores" />
+      <Indicador icon="calendar" titulo="Carga de agenda (30 días)" valor={d ? pct(d.agenda, d.habiles) : 0}
+        detalle={d ? dias(d.agenda) + ' con agenda' : 'Calculando…'} href="/agenda-areal" />
+      <Indicador icon="bus" titulo="Salidas educativas por visar" cantidad={d?.salidas ?? 0} detalle="Pendientes de visado en tus escuelas" href="/salidas-areal" />
+      <Indicador icon="alert" titulo="Escuelas con contingencias hoy" cantidad={d?.contingencias ?? 0} detalle="Contingencias con fecha de hoy" href="/contingencias" />
+    </section>
   )
 }
 
