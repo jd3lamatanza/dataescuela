@@ -31,9 +31,10 @@ test('el formulario público envía todas las asociaciones a la función transac
   ]
   const r = await s.enviar({ nombre: 'Persona ficticia', dni: '99999888', email: 'ejemplo@abc.gob.ar', escuelas })
   assert.equal(r.status, 201)
-  assert.equal(s.llamadas[1].name, 'acreditacion_registrar_multi')
-  assert.deepEqual(JSON.parse(JSON.stringify(s.llamadas[1].args.p_escuelas)), escuelas)
-  assert.equal(s.llamadas[1].args.p_publico, true)
+  assert.ok(!s.llamadas.some((l) => l.name === 'eav_preinscripcion_permitir'))
+  assert.equal(s.llamadas[0].name, 'acreditacion_registrar_multi')
+  assert.deepEqual(JSON.parse(JSON.stringify(s.llamadas[0].args.p_escuelas)), escuelas)
+  assert.equal(s.llamadas[0].args.p_publico, true)
 })
 
 test('los formularios públicos anteriores siguen usando las funciones existentes', async () => {
@@ -41,6 +42,6 @@ test('los formularios públicos anteriores siguen usando las funciones existente
     const s = servicio()
     const r = await s.enviar({ nombre: 'Persona ficticia', dni: '99999888', email: 'ejemplo@abc.gob.ar', cargo: 'Docente', escuela: 1, escuelaExterna: 'Escuela externa', externa })
     assert.equal(r.status, 201)
-    assert.equal(s.llamadas[1].name, externa ? 'acreditacion_registrar_externa' : 'acreditacion_registrar')
+    assert.equal(s.llamadas[0].name, externa ? 'acreditacion_registrar_externa' : 'acreditacion_registrar')
   }
 })

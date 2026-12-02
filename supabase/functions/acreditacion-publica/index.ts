@@ -32,12 +32,6 @@ Deno.serve(async (req) => {
       return json({ evento, escuelas })
     }
     if (body.action !== 'registrar' || !body.form || typeof body.form !== 'object') return json({ error: 'Solicitud inválida.' }, 400)
-    const ip = req.headers.get('cf-connecting-ip') ?? req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0].trim() ?? 'unknown'
-    const hmac = await crypto.subtle.importKey('raw', new TextEncoder().encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-    const hash = [...new Uint8Array(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(`acreditacion:${ip}`)))].map((v) => v.toString(16).padStart(2, '0')).join('')
-    const limit = await db.rpc('eav_preinscripcion_permitir', { p_ip_hash: hash })
-    if (limit.error) throw limit.error
-    if (!limit.data) return json({ error: 'Demasiados intentos. Intentá nuevamente más tarde.' }, 429)
     const f = body.form
     const result = f.escuelas !== undefined
       ? await db.rpc('acreditacion_registrar_multi', { p_evento: body.evento, p_nombre: f.nombre, p_dni: f.dni, p_escuelas: f.escuelas, p_email: f.email, p_publico: true })
