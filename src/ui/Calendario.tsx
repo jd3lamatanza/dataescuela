@@ -11,6 +11,7 @@ import { leerContingencias, registrosContingencias } from '../lib/contingencias'
 import { leerAgendaEquipo, leerAgendaSupervision, registrosAgendaEquipo } from '../lib/agendaEquipo'
 import { leerRealizaciones, registrosEventosEscolares } from '../lib/eventosEscolares'
 import { href } from '../lib/router'
+import { ESTILO_FERIADO, leerFeriadosPorDia, tipoDelDia } from '../lib/feriados'
 import { informeEvento, informeRegistro } from '../lib/calendarioInforme'
 import { InformesCalendario } from './InformesCalendario'
 import { col } from './coloresCalendario'
@@ -104,6 +105,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
     return { desde, hasta, usuario: user?.id, rol: user?.role, controlado: !!ctl, eventos: sinEventosDeSalidas(eventos, resultadoExtra.datos?.eventosSalidas ?? []), tipos: t.data as TipoEvento[], registros: [...(resultadoExtra.datos?.registros ?? []), ...registrosContingencias(contingencias.filas), ...registrosEventosEscolares(escolares.filas), ...registrosAgendaEquipo(agenda.filas), ...registrosAgendaEquipo(agendaEoe.filas, 'eoe')], errorExtra: [resultadoExtra.error && `Registros: ${resultadoExtra.error}`, contingencias.error && `Contingencias: ${contingencias.error}`, escolares.error && `Eventos escolares: ${escolares.error}`, agenda.error && `Agenda directiva: ${agenda.error}`, agendaEoe.error && `Agenda EOE: ${agendaEoe.error}`].filter(Boolean).join(' · ') }
   }, [desde, hasta, ctl?.version, user?.id, user?.role, !!ctl])
 
+  const feriados = useAsync(() => leerFeriadosPorDia(desde, hasta), [desde, hasta]).data
   const dataActual = data?.desde === desde && data.hasta === hasta && data.usuario === user?.id && data.rol === user?.role && data.controlado === !!ctl ? data : null
   const tipoFijo = ctl?.tipoNombre
   const tipos = (dataActual?.tipos ?? []).filter((t) => (t.activo || (!ctl && user?.role === 'distrital')) && (!tipoFijo || t.nombre === tipoFijo))
@@ -184,10 +186,13 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
           const k = key(d)
           const evs = porDia.get(k) ?? []
           const fuera = d.getMonth() !== ym.m
+          const fers = feriados?.get(k)
+          const tf = tipoDelDia(fers)
+          const est = tf ? ESTILO_FERIADO[tf] : null
           return (
-            <button key={k} type="button" onClick={() => { setDia(k); setDetalle(null); setDetalleRegistro(null) }} aria-label={`${diaLabel(k)}${evs.length ? `, ${evs.length} eventos` : ''}`}
-              class={`flex min-h-14 flex-col items-center gap-1 p-1 text-sm sm:min-h-20 sm:items-start ${fuera ? 'bg-slate-50 text-slate-400' : 'bg-white text-slate-800'} hover:bg-sky-50`}>
-              <span class={`flex size-7 items-center justify-center rounded-full text-xs font-medium ${k === hoy ? 'bg-sky-600 text-white' : ''}`}>{d.getDate()}</span>
+            <button key={k} type="button" onClick={() => { setDia(k); setDetalle(null); setDetalleRegistro(null) }} aria-label={`${diaLabel(k)}${fers ? `, ${fers.map((f) => f.nombre).join(', ')}` : ''}${evs.length ? `, ${evs.length} eventos` : ''}`} title={fers?.map((f) => f.nombre).join(', ')}
+              class={`flex min-h-14 flex-col items-center gap-1 p-1 text-sm sm:min-h-20 sm:items-start ${est ? `${est.celda} ${fuera ? 'opacity-60' : ''} text-slate-800` : fuera ? 'bg-slate-50 text-slate-400' : 'bg-white text-slate-800'} hover:bg-sky-50`}>
+              <span class={`flex size-7 items-center justify-center rounded-full text-xs font-medium ${k === hoy ? 'bg-sky-600 text-white' : est ? est.numero : ''}`}>{d.getDate()}</span>
               <span class="flex flex-wrap justify-center gap-0.5 sm:justify-start">
                 {resumen(evs).map(([id, t]) => (
                   <span key={id} title={`${t.nombre}: ${t.n}`} class={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] font-semibold leading-none ${col(t.color).chip}`}>
@@ -202,6 +207,8 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
 
       {(tipos.length > 0 || (!ctl && (user?.role === 'distrital' || user?.role === 'areal' || user?.role === 'escolar' || user?.role === 'eoe'))) && (
         <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600" aria-label="Referencias">
+          <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-red-200" />Feriado</li>
+          <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-amber-200" />Asueto</li>
           {tipos.map((t) => <li key={t.id} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
           {!ctl && user?.role === 'distrital' && Object.entries(FUENTES).filter(([fuente]) => fuente !== 'salida' || !tipos.some((t) => t.nombre === 'Salida Educativa')).map(([fuente, t]) => <li key={fuente} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
           {!ctl && user?.role === 'areal' && Object.entries(FUENTES).filter(([fuente]) => !['contingencia', 'evento-escolar', 'agenda-directiva', 'agenda-eoe'].includes(fuente)).map(([fuente, t]) => <li key={fuente} class="flex items-center gap-1.5"><span class={`size-2.5 rounded-full ${col(t.color).dot}`} />{t.nombre}</li>)}
@@ -262,6 +269,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
             )
           })() : (
             <div class="space-y-3">
+              {feriados?.get(dia)?.map((f) => <p key={f.nombre} class={`rounded-md px-3 py-2 text-sm font-medium ${ESTILO_FERIADO[f.tipo].chip}`}>{ESTILO_FERIADO[f.tipo].label}: {f.nombre}</p>)}
               {!dataActual ? error ? <Alert tone="error">No se pudieron cargar los eventos de este mes.</Alert> : <Spinner /> : delDia.length === 0 ? <p class="text-sm text-slate-500">Sin eventos este día.</p> : (
                 <ul class="space-y-2">
                   {delDia.map((entrada) => {

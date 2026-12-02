@@ -5,6 +5,7 @@ import { useAsync } from '../lib/hooks'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { buildPdf, buildXlsx } from '../lib/export'
 import { AMBITOS, CONDICIONES, condicionTxt, escuelaTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, leerAgendaSupervision, mesClave, type AmbitoAgenda, type EventoSupervision, type TipoAgenda } from '../lib/agendaEquipo'
+import { ESTILO_FERIADO, leerFeriadosPorDia, tipoDelDia } from '../lib/feriados'
 import { Icon, iconOr } from '../ui/Icon'
 import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, Modal, PageHeader, Spinner, toast } from '../ui/kit'
 
@@ -17,6 +18,7 @@ function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: number };
   const vacios = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7
   const dias = new Date(ym.y, ym.m + 1, 0).getDate()
   const hoy = hoyArgentina()
+  const feriados = useAsync(() => leerFeriadosPorDia(`${mesClave(ym.y, ym.m)}-01`, ultimoDia(ym.y, ym.m)), [ym.y, ym.m]).data
   return (
     <Card class="mt-3">
       <div class="grid grid-cols-7 gap-1 text-center text-xs">
@@ -25,9 +27,11 @@ function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: number };
         {Array.from({ length: dias }, (_, i) => {
           const f = `${mesClave(ym.y, ym.m)}-${String(i + 1).padStart(2, '0')}`
           const n = cuenta.get(f) ?? 0
+          const fers = feriados?.get(f)
+          const tf = tipoDelDia(fers)
           return (
-            <button key={f} type="button" aria-pressed={sel === f} aria-label={`${i + 1}: ${n} evento(s)`} onClick={() => onSel(f)}
-              class={`flex h-11 flex-col items-center justify-center rounded-lg border text-sm ${sel === f ? 'border-violet-600 bg-violet-600 text-white' : f === hoy ? 'border-sky-400 text-slate-900' : 'border-transparent text-slate-700 hover:bg-slate-50'}`}>
+            <button key={f} type="button" aria-pressed={sel === f} aria-label={`${i + 1}: ${n} evento(s)${fers ? `, ${fers.map((x) => x.nombre).join(', ')}` : ''}`} title={fers?.map((x) => x.nombre).join(', ')} onClick={() => onSel(f)}
+              class={`flex h-11 flex-col items-center justify-center rounded-lg border text-sm ${sel === f ? 'border-violet-600 bg-violet-600 text-white' : f === hoy ? 'border-sky-400 text-slate-900' : tf ? `border-transparent ${ESTILO_FERIADO[tf].celda} ${ESTILO_FERIADO[tf].numero}` : 'border-transparent text-slate-700 hover:bg-slate-50'}`}>
               {i + 1}
               {n > 0 && <span class={`text-[10px] font-semibold leading-none ${sel === f ? 'text-white' : 'text-violet-600'}`}>{n}</span>}
             </button>
