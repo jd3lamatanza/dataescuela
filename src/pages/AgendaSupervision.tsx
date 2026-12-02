@@ -12,7 +12,7 @@ import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, Modal, PageHeader
 const diaTxt = (f: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T00:00:00Z'))
 const ultimoDia = (y: number, m: number) => `${mesClave(y, m)}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')}`
 
-function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: number }; eventos: EventoSupervision[]; sel: string; onSel(f: string): void }) {
+export function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: number }; eventos: EventoSupervision[]; sel: string; onSel(f: string): void }) {
   const cuenta = new Map<string, number>()
   for (const e of eventos) cuenta.set(e.fecha, (cuenta.get(e.fecha) ?? 0) + 1)
   const vacios = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7

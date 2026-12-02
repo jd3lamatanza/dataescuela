@@ -35,7 +35,7 @@ const CATEGORIA_POR_MODULO: Record<string, CategoriaDistrital> = {
   'proyectos-areales': 'inspectores',
   disposiciones: 'inspectores',
   'agenda-distrito': 'inspectores',
-  'agenda-supervision-distrito': 'inspectores',
+  'agenda-supervision-distrito': 'escuelas',
   'labores-distrito': 'inspectores',
   estadistica: 'estadistica',
   acreditacion: 'utilidades',

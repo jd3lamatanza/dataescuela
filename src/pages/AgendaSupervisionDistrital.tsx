@@ -2,8 +2,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { AMBITOS, condicionTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, mesClave, type AmbitoAgenda, type EventoSupervision } from '../lib/agendaEquipo'
+import { setParams, useRoute } from '../lib/router'
 import { Icon, iconOr } from '../ui/Icon'
-import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, Modal, PAGE_SIZE, PageHeader, Pager, Spinner, TabBar, type TabItem } from '../ui/kit'
+import { Cuadricula } from './AgendaSupervision'
+import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, PAGE_SIZE, PageHeader, Pager, Spinner, TabBar, type TabItem } from '../ui/kit'
 
 interface FilaEscuela { cue: string; clave: string; nombre: string; nivel: string; eventos: number; dias: number }
 interface Listado { total: number; habiles: number; niveles: string[]; filas: FilaEscuela[] }
@@ -18,14 +20,16 @@ const pct = (n: number, t: number) => (t > 0 ? Math.round((n * 100) / t) : 0)
 
 /** Supervisión distrital de las agendas de equipos directivos y de orientación, por escuela. */
 export function AgendaSupervisionDistrital() {
-  const [ambito, setAmbito] = useState<AmbitoAgenda>('directivo')
-  const [ym, setYm] = useState(() => { const h = hoyArgentina(); return { y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 } })
+  const { params } = useRoute()
+  const ambito: AmbitoAgenda = params.get('a') === 'eoe' ? 'eoe' : 'directivo'
+  const mesParam = /^\d{4}-\d{2}$/.test(params.get('mes') ?? '') ? params.get('mes')! : hoyArgentina().slice(0, 7)
+  const ym = { y: Number(mesParam.slice(0, 4)), m: Number(mesParam.slice(5, 7)) - 1 }
+  const cueSel = params.get('cue') ?? ''
   const [texto, setTexto] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [nivel, setNivel] = useState('')
   const [estado, setEstado] = useState('')
   const [pagina, setPagina] = useState(1)
-  const [ver, setVer] = useState<FilaEscuela | null>(null)
 
   useEffect(() => { const t = setTimeout(() => { setBusqueda(texto.trim()); setPagina(1) }, 300); return () => clearTimeout(t) }, [texto])
   const clave = mesClave(ym.y, ym.m)
@@ -38,14 +42,16 @@ export function AgendaSupervisionDistrital() {
   }, [ambito, clave, busqueda, nivel, estado, pagina])
 
   const mesTxt = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(new Date(ym.y, ym.m, 1))
-  const mover = (d: number) => { setPagina(1); setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } }) }
+  const mover = (d: number) => { setPagina(1); const n = new Date(ym.y, ym.m + d, 1); setParams({ mes: mesClave(n.getFullYear(), n.getMonth()) }) }
   const reiniciar = (f: (v: string) => void) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value); setPagina(1) }
   const d = lista.data
+
+  if (cueSel) return <DetalleEscuela cue={cueSel} ambito={ambito} ym={ym} mesTxt={mesTxt} onMes={mover} />
 
   return (
     <>
       <PageHeader title="Supervisión de Agendas" subtitle="Carga de la agenda de los equipos directivos y de orientación de todas las escuelas." />
-      <TabBar label="Agendas" items={TABS} active={ambito} onChange={(id) => { setAmbito(id as AmbitoAgenda); setPagina(1) }} />
+      <TabBar label="Agendas" items={TABS} active={ambito} onChange={(id) => { setParams({ a: id === 'eoe' ? 'eoe' : null }); setPagina(1) }} />
       <div class="mb-3 flex items-center justify-between gap-2">
         <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
         <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>
@@ -72,7 +78,7 @@ export function AgendaSupervisionDistrital() {
                 const p = pct(e.dias, d.habiles)
                 return (
                   <li key={e.cue}>
-                    <button type="button" class="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50" onClick={() => setVer(e)}>
+                    <button type="button" class="flex w-full items-center gap-3 py-3 text-left hover:bg-slate-50" onClick={() => setParams({ cue: e.cue })}>
                       <span class="min-w-0 flex-1">
                         <span class="block truncate text-sm font-medium text-slate-900">{e.clave} · {e.nombre}</span>
                         <span class="block truncate text-xs text-slate-500">{e.nivel || 'Sin nivel'} · CUE {e.cue}</span>
@@ -95,45 +101,59 @@ export function AgendaSupervisionDistrital() {
         {d && <Pager page={pagina} total={d.total} onPage={setPagina} />}
         {d && <p class="mt-2 text-xs text-slate-500">La carga es el porcentaje de los {d.habiles} días hábiles del mes (sin feriados ni asuetos) con al menos un evento.</p>}
       </div>
-      {ver && <DetalleEscuela escuela={ver} ambito={ambito} ym={ym} mesTxt={mesTxt} onClose={() => setVer(null)} />}
     </>
   )
 }
 
-function DetalleEscuela({ escuela, ambito, ym, mesTxt, onClose }: { escuela: FilaEscuela; ambito: AmbitoAgenda; ym: { y: number; m: number }; mesTxt: string; onClose(): void }) {
+function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes }: { cue: string; ambito: AmbitoAgenda; ym: { y: number; m: number }; mesTxt: string; onMes(d: number): void }) {
+  const [diaSel, setDiaSel] = useState('')
+  const escuela = useAsync(async () => {
+    const { data } = await supabase.from('escuelas').select('clave,nombre').eq('cue', cue).limit(1)
+    return (data?.[0] as { clave: string; nombre: string } | undefined) ?? null
+  }, [cue])
   const { data, error, loading } = useAsync(async () => {
-    const { data, error } = await supabase.rpc('distrital_agenda_eventos', { p_ambito: ambito, p_cue: escuela.cue, p_desde: `${mesClave(ym.y, ym.m)}-01`, p_hasta: ultimoDia(ym.y, ym.m) })
+    const { data, error } = await supabase.rpc('distrital_agenda_eventos', { p_ambito: ambito, p_cue: cue, p_desde: `${mesClave(ym.y, ym.m)}-01`, p_hasta: ultimoDia(ym.y, ym.m) })
     if (error) throw error
     return (data as (EventoSupervision & { tipo: string })[]).map((e) => ({ ...e, tipo_nombre: e.tipo }))
-  }, [escuela.cue, ambito, ym.y, ym.m])
+  }, [cue, ambito, ym.y, ym.m])
+  const visibles = (data ?? []).filter((e) => !diaSel || e.fecha === diaSel)
   const porDia = new Map<string, EventoSupervision[]>()
-  for (const e of data ?? []) porDia.set(e.fecha, [...(porDia.get(e.fecha) ?? []), e])
+  for (const e of visibles) porDia.set(e.fecha, [...(porDia.get(e.fecha) ?? []), e])
   return (
-    <Modal title={`${escuela.clave} · ${escuela.nombre}`} onClose={onClose}>
-      <p class="mb-3 text-sm capitalize text-slate-600">{AMBITOS[ambito].titulo} · {mesTxt}</p>
-      {error && <Alert tone="error">{error}</Alert>}
-      {loading && !data ? <Spinner /> : !data?.length ? <p class="text-sm text-slate-500">Sin eventos cargados este mes.</p> : (
-        <div class="space-y-3">
-          {[...porDia.entries()].map(([f, lista]) => (
-            <div key={f}>
-              <h3 class="mb-1 text-xs font-semibold uppercase capitalize text-slate-500">{diaTxt(f)} · {fechaTxt(f)}</h3>
-              <ul class="space-y-2">
-                {lista.map((e) => (
-                  <li key={e.id} class="flex gap-3 rounded-lg border border-slate-200 p-2">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-700"><Icon name={iconOr(iconoTipo(e.tipo_nombre))} /></span>
-                    <span class="min-w-0 text-sm">
-                      <span class="flex flex-wrap items-center gap-2"><span class="font-medium text-slate-900">{e.tipo_nombre}</span><Badge tone={e.condicion === 'emergente' ? 'amber' : 'blue'}>{condicionTxt(e.condicion)}</Badge></span>
-                      <span class="block text-xs text-slate-500">{horarioTxt(e)} · {e.lugar}</span>
-                      {e.participantes && <span class="block text-xs text-slate-500">Participantes: {e.participantes}</span>}
-                      {e.observaciones && <span class="block whitespace-pre-line text-xs text-slate-600">{e.observaciones}</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </Modal>
+    <>
+      <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={() => setParams({ cue: null })}><Icon name="chevl" class="size-5" />Volver al listado</button>
+      <PageHeader title={escuela.data ? `${escuela.data.clave} · ${escuela.data.nombre}` : `CUE ${cue}`} subtitle={`${AMBITOS[ambito].titulo} · CUE ${cue}`} />
+      <div class="mb-1 flex items-center justify-between gap-2">
+        <button type="button" class={BTN_SECONDARY} onClick={() => { setDiaSel(''); onMes(-1) }} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
+        <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>
+        <button type="button" class={BTN_SECONDARY} onClick={() => { setDiaSel(''); onMes(1) }} aria-label="Mes siguiente"><Icon name="chevr" class="size-5" /></button>
+      </div>
+      {error && <div class="mt-3"><Alert tone="error">{error}</Alert></div>}
+      <Cuadricula ym={ym} eventos={data ?? []} sel={diaSel} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
+      <div class="mt-3">
+        {loading && !data ? <Spinner /> : !visibles.length ? <EmptyState title="Sin eventos" text={diaSel ? 'No hay eventos cargados ese día.' : 'Sin eventos cargados este mes.'} /> : (
+          <div class="space-y-3">
+            {[...porDia.entries()].map(([f, lista]) => (
+              <div key={f}>
+                <h3 class="mb-1 text-xs font-semibold uppercase capitalize text-slate-500">{diaTxt(f)} · {fechaTxt(f)}</h3>
+                <ul class="space-y-2">
+                  {lista.map((e) => (
+                    <li key={e.id} class="flex gap-3 rounded-lg border border-slate-200 bg-white p-2">
+                      <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-violet-200 bg-violet-50 text-violet-700"><Icon name={iconOr(iconoTipo(e.tipo_nombre))} /></span>
+                      <span class="min-w-0 text-sm">
+                        <span class="flex flex-wrap items-center gap-2"><span class="font-medium text-slate-900">{e.tipo_nombre}</span><Badge tone={e.condicion === 'emergente' ? 'amber' : 'blue'}>{condicionTxt(e.condicion)}</Badge></span>
+                        <span class="block text-xs text-slate-500">{horarioTxt(e)} · {e.lugar}</span>
+                        {e.participantes && <span class="block text-xs text-slate-500">Participantes: {e.participantes}</span>}
+                        {e.observaciones && <span class="block whitespace-pre-line text-xs text-slate-600">{e.observaciones}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   )
 }
