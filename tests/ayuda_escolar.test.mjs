@@ -16,6 +16,9 @@ const seed = [
   ...JSON.parse(proyectos.match(/\$ayuda_proyectos\$([\s\S]*?)\$ayuda_proyectos\$/)[1]),
 ]
 
+// Módulos posteriores a las guías iniciales; sus guías no están en las migraciones semilla
+const SIN_GUIA_SEMILLA = ['agenda-directiva', 'eventos-escolares', 'incompatibilidad-horaria']
+
 test('se conservan todas las guías actuales y el editor requiere permiso avanzado en Sistema', () => {
   const ayuda = MODULES.find((m) => m.id === 'ayuda-escolar')
   const editor = MODULES.find((m) => m.id === 'ayuda-distrital')
@@ -26,7 +29,7 @@ test('se conservan todas las guías actuales y el editor requiere permiso avanza
   assert.equal(canAccessUser(editor, { role: 'distrital', permiso_avanzado: false }), false)
   assert.equal(canAccessUser(editor, { role: 'distrital', permiso_avanzado: true }), true)
   assert.ok(agruparMenuDistrital([editor]).find((g) => g.id === 'sistema')?.modulos.includes(editor))
-  const modulos = MODULES.filter((m) => canAccess(m, 'escolar') && m.id !== 'ayuda-escolar').map((m) => m.id).sort()
+  const modulos = MODULES.filter((m) => canAccess(m, 'escolar') && m.id !== 'ayuda-escolar' && !SIN_GUIA_SEMILLA.includes(m.id)).map((m) => m.id).sort()
   assert.deepEqual(seed.map((g) => g.modulo).sort(), modulos)
   assert.ok(seed.every((g) => g.captura_drive && g.secciones.length))
 })

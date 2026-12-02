@@ -117,7 +117,7 @@ test('Proyectos Escolares está en Escuelas para supervisión y Mis Proyectos si
   const supervision = normal.find((m) => m.id === 'proyectos-escolares')
   assert.ok(supervision)
   assert.ok(agruparMenuDistrital(normal).find((g) => g.id === 'escuelas').modulos.includes(supervision))
-  for (const role of ROLES) assert.equal(canAccess(supervision, role), ['areal', 'distrital'].includes(role))
+  for (const role of ROLES) assert.equal(canAccess(supervision, role), ['areal', 'distrital', 'eoe'].includes(role))
   assert.ok(modulesFor('escolar').some((m) => m.id === 'mis-proyectos'))
   assert.ok(!modulesFor('escolar').some((m) => m.id === 'proyectos-escolares'))
 })
