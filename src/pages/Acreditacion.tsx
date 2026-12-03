@@ -426,6 +426,7 @@ function Firmas({ areal, onChange }: { areal: boolean; onChange?(): void }) {
 
 function Envios({ evento, reloadEventos, onBusyChange }: { evento: Evento; reloadEventos(): void; onBusyChange(busy: boolean): void }) {
   const [version, setVersion] = useState(0), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [elegirDestinatarios, setElegirDestinatarios] = useState(false)
   const [parcial, setParcial] = useState<Progreso | null>(null)
   const vivo = useRef(true)
   useEffect(() => () => { vivo.current = false }, [])
@@ -440,17 +441,19 @@ function Envios({ evento, reloadEventos, onBusyChange }: { evento: Evento; reloa
     const r = await supabase.rpc('acreditacion_estado_evento', { p_id: evento.id, p_estado: 'finalizado' })
     if (r.error) setError(r.error.message); else { toast.ok('Evento finalizado'); reloadEventos() }
   }
-  const enviar = async () => {
+  const enviar = async (soloFuera: boolean) => {
     if (evento.estado !== 'finalizado') { setError('Debés confirmar la finalización del evento antes de enviar constancias.'); return }
     if (!evento.firmas_configuradas) { setError('Configurá las firmas de este evento desde la lista de eventos.'); return }
-    if (!(await confirmar('Enviar constancias', { text: 'Se enviarán hasta 100 constancias pendientes, una a la vez. Un reintento de un envío sin confirmar podría duplicar el correo.', ok: 'Iniciar envío' }))) return
+    setElegirDestinatarios(false)
+    if (!(await confirmar('Enviar constancias', { text: `Se enviarán hasta 100 constancias pendientes ${soloFuera ? 'a quienes declararon al menos una escuela fuera de JD3' : 'a todos los acreditados'}, una a la vez. Un reintento de un envío sin confirmar podría duplicar el correo.`, ok: 'Iniciar envío' }))) return
     setError(''); setBusy(true); onBusyChange(true)
     try {
-      const fechaLimite = new Date(Date.now() - 10 * 60 * 1000).toISOString()
-      const candidatos = await supabase.from('acreditacion_personas').select('id').eq('evento_id', evento.id)
-        .or(`envio_estado.eq.pendiente,envio_estado.eq.incierto,and(envio_estado.eq.enviando,envio_iniciado_en.lt.${fechaLimite})`)
-        .order('id').limit(100)
+      const candidatos = await supabase.rpc('acreditacion_candidatos_envio', { p_evento: evento.id, p_solo_fuera_jd3: soloFuera })
       if (candidatos.error) throw candidatos.error
+      if (!candidatos.data.length) {
+        toast.info(soloFuera ? 'No hay constancias pendientes de acreditados con escuelas fuera de JD3.' : 'No hay constancias pendientes para enviar.')
+        return
+      }
       for (const persona of candidatos.data) {
         if (!vivo.current) break
         await enviarConstancia(evento.id, persona.id)
@@ -468,17 +471,25 @@ function Envios({ evento, reloadEventos, onBusyChange }: { evento: Evento; reloa
       {!evento.firmas_configuradas && <div class="mb-3"><Alert tone="warning">Configurá las firmas de este evento desde la lista de eventos.</Alert></div>}
       {error && <div class="mb-3"><Alert tone="error">{error}</Alert></div>}
       {progreso.error && <Alert tone="error">{progreso.error}</Alert>}
-      {valor && <div class="space-y-2"><p class="flex flex-wrap items-center gap-2 font-semibold"><Icon name="send" class="size-5 text-sky-600" />{valor.enviados} de {valor.total} enviados · {valor.pendientes} pendientes</p>
+      {valor && <div class="space-y-2"><p class="flex flex-wrap items-center gap-2 font-semibold"><Icon name="send" class="size-5 text-sky-600" />{valor.enviados} de {valor.total} enviados · {valor.pendientes} pendientes (todos los acreditados)</p>
         <progress class="w-full" max={Math.max(valor.total, 1)} value={valor.enviados} aria-label="Progreso del envío de constancias" />
         {valor.inciertos > 0 && <p class="text-sm text-amber-700">{valor.inciertos} envío(s) sin confirmar se consideran pendientes. Al reintentarlos podrían duplicarse.</p>}
         {valor.en_curso > 0 && <p class="text-sm">Hay un envío en curso. Esperá antes de continuar.</p>}
       </div>}
       <div class="mt-4 flex flex-wrap gap-2">
         {evento.estado === 'activo' && <button class={BTN_SECONDARY} disabled={busy} onClick={finalizar}><Icon name="lock" />Confirmar finalización</button>}
-        <button class={BTN_PRIMARY} disabled={busy || !evento.firmas_configuradas || evento.estado !== 'finalizado' || !valor || !valor.pendientes || !!valor.en_curso} onClick={enviar}><Icon name="send" />{busy ? 'Enviando…' : `Continuar envío: ${valor?.enviados ?? 0} de ${valor?.total ?? 0}`}</button>
+        <button class={BTN_PRIMARY} disabled={busy || !evento.firmas_configuradas || evento.estado !== 'finalizado' || !valor || !valor.pendientes || !!valor.en_curso} onClick={() => setElegirDestinatarios(true)}><Icon name="send" />{busy ? 'Enviando…' : 'Enviar constancias'}</button>
       </div>
       {busy && <p class="mt-2 text-sm text-slate-600">No cierres esta pantalla hasta completar la tanda. Si salís, podrás continuar luego.</p>}
     </Card>
+    {elegirDestinatarios && <Modal title="Elegir destinatarios" onClose={() => setElegirDestinatarios(false)}>
+      <p class="mb-4 text-sm text-slate-600">Elegí a quiénes enviar las constancias pendientes de este evento.</p>
+      <div class="flex flex-col gap-2">
+        <button type="button" class={BTN_PRIMARY} onClick={() => enviar(false)}><Icon name="users" />Enviar a todos</button>
+        <button type="button" class={BTN_SECONDARY} onClick={() => enviar(true)}><Icon name="school" />Enviar sólo fuera de JD3</button>
+      </div>
+      <p class="mt-3 text-xs text-slate-500">Se incluye a quien declaró al menos una escuela fuera de JD3, aunque también pertenezca a una escuela de JD3.</p>
+    </Modal>}
     <Personas evento={evento} manual refreshKey={version} envioOcupado={busy} onEnvioBusy={(valor) => { setBusy(valor); onBusyChange(valor) }} onEnvioTerminado={() => setVersion((v) => v + 1)} />
   </div>
 }
