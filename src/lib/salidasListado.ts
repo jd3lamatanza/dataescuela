@@ -11,11 +11,16 @@ export interface FiltrosSalidas { busqueda: string; estado: string }
 
 export const limpiarBusquedaSalidas = (texto: string) => texto.trim().slice(0, 80).replace(/[,()%*\\"]/g, ' ').trim()
 
+export function coincideBusquedaSalidas(salida: SalidaListado, busqueda: string): boolean {
+  const texto = busqueda.trim().toLowerCase()
+  return !texto || `${salida.id_hex} ${salida.titulo} ${salida.destino} ${salida.escuela} ${salida.clave ?? ''}`.toLowerCase().includes(texto)
+}
+
 export function consultaSalidas(cliente: SupabaseClient, filtros: FiltrosSalidas) {
   let consulta = cliente.from('salidas').select('id,id_hex,tipo_id,user_id,cue,clave,escuela,titulo,fecha,destino,observaciones,estado_id,enviar_mail,mail_enviado_at,created_at,visado_at,visado_nombre', { count: 'exact' })
   if (filtros.estado) consulta = consulta.eq('estado_id', Number(filtros.estado))
   const texto = limpiarBusquedaSalidas(filtros.busqueda)
-  if (texto) consulta = consulta.or(['titulo', 'destino', 'escuela', 'clave', 'cue'].map((campo) => `${campo}.ilike.%${texto}%`).join(','))
+  if (texto) consulta = consulta.or(['id_hex', 'titulo', 'destino', 'escuela', 'clave', 'cue'].map((campo) => `${campo}.ilike.%${texto}%`).join(','))
   return consulta.order('fecha', { ascending: false }).order('id', { ascending: false })
 }
 

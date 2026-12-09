@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createClient } from '@supabase/supabase-js'
 import { PDFArray, PDFDocument, decodePDFRawStream } from 'pdf-lib'
 import * as XLSX from 'xlsx'
-import { consultaSalidas, leerSalidasFiltradas, limpiarBusquedaSalidas, tablaSalidas } from '../src/lib/salidasListado.ts'
+import { coincideBusquedaSalidas, consultaSalidas, leerSalidasFiltradas, limpiarBusquedaSalidas, tablaSalidas } from '../src/lib/salidasListado.ts'
 import { buildListadoXlsx } from '../src/lib/escuelasListado.ts'
 import { buildPdf } from '../src/lib/export.ts'
 
@@ -85,4 +85,22 @@ test('las exportaciones conservan datos, filtros y filas fuera de la primera pá
 
 test('los caracteres reservados no rompen el filtro de búsqueda', () => {
   assert.equal(limpiarBusquedaSalidas('  Museo,(*) "Sur"\\  '), 'Museo      Sur')
+})
+
+test('la búsqueda por identificador hexadecimal funciona en las listas y la consulta distrital', async () => {
+  const s = salida(171)
+  assert.equal(coincideBusquedaSalidas(s, 'ab'), true)
+  assert.equal(coincideBusquedaSalidas(s, 'AC'), false)
+  assert.equal(coincideBusquedaSalidas(s, 'Museo'), true)
+  let filtro
+  const cliente = createClient('https://ejemplo.invalid', 'clave-ficticia', {
+    global: { fetch: async (url) => {
+      filtro = new URL(url).searchParams.get('or')
+      return new Response(JSON.stringify([s]), { headers: { 'Content-Type': 'application/json', 'Content-Range': '0-0/1' } })
+    } },
+  })
+  const resultado = await consultaSalidas(cliente, { busqueda: 'ab', estado: '' }).range(0, 19)
+  assert.ifError(resultado.error)
+  assert.match(filtro, /id_hex\.ilike\.%ab%/)
+  assert.equal(resultado.data[0].id_hex, 'AB')
 })

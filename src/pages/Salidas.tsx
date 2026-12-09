@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useAsync, useDebounced } from '../lib/hooks'
 import { descargarArchivo, primerNoPdf, subirArchivo, urlVistaPrevia } from '../lib/salidas'
-import { consultaSalidas, leerSalidasFiltradas, limpiarBusquedaSalidas, tablaSalidas, type SalidaListado } from '../lib/salidasListado'
+import { coincideBusquedaSalidas, consultaSalidas, leerSalidasFiltradas, limpiarBusquedaSalidas, tablaSalidas, type SalidaListado } from '../lib/salidasListado'
 import { buildListadoXlsx } from '../lib/escuelasListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
@@ -115,7 +115,7 @@ function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
     <PageHeader title="Salida Educativa" subtitle="Solicitudes de las escuelas: revisá la documentación, dejá observaciones y actualizá el estado."
       actions={<button class={BTN_PRIMARY} onClick={() => setNueva(true)}>Nueva salida</button>} />
     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      <input type="search" class={FIELD} placeholder="Título, destino, escuela, clave o CUE" value={q} onInput={(e) => { setQ(e.currentTarget.value); setPagina(1) }} aria-label="Buscar salidas" />
+      <input type="search" class={FIELD} placeholder="Id, título, destino, escuela, clave o CUE" value={q} onInput={(e) => { setQ(e.currentTarget.value); setPagina(1) }} aria-label="Buscar salidas" />
       <select class={FIELD} value={estado} onChange={(e) => { setEstado(e.currentTarget.value); setPagina(1) }} aria-label="Estado">
         <option value="">Estado: todos</option>
         {(data?.estados ?? []).map((x) => <option value={x.id}>{x.nombre}</option>)}
@@ -135,7 +135,7 @@ function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
         <button key={s.id} type="button" onClick={() => setAbierta(s.id)} class="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-sky-300 hover:bg-sky-50">
           <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${col(data.estados.find((e) => e.id === s.estado_id)?.color).card}`}><Icon name="bus" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">#{s.id_hex}</span> · {s.titulo}</span>
+            <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">Id: {s.id_hex}</span> · {s.titulo}</span>
             <span class="block truncate text-xs text-slate-500">{fecha(s.fecha)} · {s.destino} · {s.escuela}{s.clave ? ` (${s.clave})` : ''}</span>
             <span class="block text-xs text-slate-500">{tipos.find((t) => t.id === s.tipo_id)?.nombre ?? 'Tipo sin especificar'}</span>
             {s.visado_at && <span class="mt-1 block text-xs font-medium text-emerald-700">✓ {textoVisado(s)}</span>}
@@ -174,17 +174,16 @@ function SalidasGeneral({ tipos }: { tipos: TipoSalida[] }) {
   })
   const estados = data?.estados ?? []
   const estadoDe = (id: number) => estados.find((x) => x.id === id)
-  const t = dq.trim().toLowerCase()
   const rows = (data?.salidas ?? []).filter((s) =>
     (!filtro || String(s.estado_id) === filtro) &&
-    (!t || `${s.titulo} ${s.destino} ${s.escuela} ${s.clave ?? ''}`.toLowerCase().includes(t)))
+    coincideBusquedaSalidas(s, dq))
 
   return (
     <>
       <PageHeader title="Salida Educativa" subtitle={distrito ? 'Solicitudes de las escuelas: revisá la documentación, dejá observaciones y actualizá el estado.' : lectura ? 'Salidas educativas de tu escuela. Vista de solo lectura.' : escolar ? 'Cargá la salida con su documentación y seguí el estado de la solicitud.' : 'Salidas educativas de las escuelas que tenés asignadas.'}
         actions={escolar && <button class={BTN_PRIMARY} onClick={() => setNueva(true)}>Nueva salida</button>} />
       <div class="grid gap-2 sm:grid-cols-2">
-        <input type="search" class={FIELD} placeholder={!propia ? 'Título, destino, escuela o clave' : 'Título o destino'} value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Buscar" />
+        <input type="search" class={FIELD} placeholder={!propia ? 'Id, título, destino, escuela o clave' : 'Id, título o destino'} value={q} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Buscar" />
         <select class={FIELD} value={filtro} onChange={(e) => setFiltro(e.currentTarget.value)} aria-label="Estado">
           <option value="">Estado: todos</option>
           {estados.map((x) => <option value={x.id}>{x.nombre}</option>)}
@@ -197,7 +196,7 @@ function SalidasGeneral({ tipos }: { tipos: TipoSalida[] }) {
             <button type="button" onClick={() => setAbierta(s.id)} class="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left hover:bg-sky-50">
               <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${col(estadoDe(s.estado_id)?.color).card}`}><Icon name="bus" /></span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">#{s.id_hex}</span> · {s.titulo}</span>
+                <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">Id: {s.id_hex}</span> · {s.titulo}</span>
                 <span class="block truncate text-xs text-slate-500">{fecha(s.fecha)} · {s.destino}{!propia ? ` · ${s.escuela}${s.clave ? ` (${s.clave})` : ''}` : ''}</span>
                 <span class="block text-xs text-slate-500">{tipos.find((t) => t.id === s.tipo_id)?.nombre ?? 'Tipo sin especificar'}</span>
               </span>
