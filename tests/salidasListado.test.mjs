@@ -10,7 +10,7 @@ import { buildPdf } from '../src/lib/export.ts'
 
 const estados = [{ id: 2, nombre: 'Aprobada' }, { id: 3, nombre: 'En Proceso' }]
 const salida = (i) => ({
-  id: i, user_id: 'usuario', cue: '00012345', clave: 'ABC001', escuela: 'Escuela 1',
+  id: i, id_hex: i.toString(16).toUpperCase(), tipo_id: null, user_id: 'usuario', cue: '00012345', clave: 'ABC001', escuela: 'Escuela 1',
   titulo: `Museo ${i}`, fecha: '2026-11-21', destino: 'La Plata', estado_id: 2,
   observaciones: null, enviar_mail: false, mail_enviado_at: null, created_at: '2026-11-01T12:00:00Z',
   visado_at: '2026-11-02T12:00:00Z', visado_nombre: 'Inspectora de prueba',
@@ -68,12 +68,13 @@ test('las exportaciones conservan datos, filtros y filas fuera de la primera pá
   const libro = XLSX.read(await buildListadoXlsx(tabla, 'DataEscuela', 'Salidas'), { type: 'array' })
   const hoja = libro.Sheets.Salidas
   const datos = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: '' })
-  assert.deepEqual(datos[4], ['Fecha', 'Título', 'Destino', 'Escuela', 'Clave', 'CUE', 'Estado'])
+  assert.deepEqual(datos[4], ['ID', 'Fecha', 'Título', 'Destino', 'Escuela', 'Clave', 'CUE', 'Estado'])
   assert.equal(datos.length, 45)
-  assert.equal(datos[5][1], '=Museo')
-  assert.equal(hoja.B6.f, undefined)
-  assert.equal(datos[5][5], '00012345')
-  assert.equal(datos.at(-1)[1], 'Museo 39')
+  assert.equal(datos[5][2], '=Museo')
+  assert.equal(hoja.C6.f, undefined)
+  assert.equal(datos[5][6], '00012345')
+  assert.equal(datos.at(-1)[0], '27')
+  assert.equal(datos.at(-1)[2], 'Museo 39')
   const logo = new Uint8Array(await readFile(new URL('../public/icon-192.png', import.meta.url)))
   const pdf = await PDFDocument.load(await buildPdf(tabla, { brand: { name: 'DataEscuela', logo }, maxCellLines: 30 }))
   assert.ok(pdf.getPageCount() > 1)

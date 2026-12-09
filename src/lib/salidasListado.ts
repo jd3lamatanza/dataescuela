@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Table } from './export'
 
 export interface SalidaListado {
-  id: number; user_id: string; cue: string; clave: string | null; escuela: string; titulo: string; fecha: string; destino: string
+  id: number; id_hex: string; tipo_id: number | null; user_id: string; cue: string; clave: string | null; escuela: string; titulo: string; fecha: string; destino: string
   observaciones: string | null; estado_id: number; enviar_mail: boolean; mail_enviado_at: string | null; created_at: string
   visado_at: string | null; visado_nombre: string | null
 }
@@ -12,7 +12,7 @@ export interface FiltrosSalidas { busqueda: string; estado: string }
 export const limpiarBusquedaSalidas = (texto: string) => texto.trim().slice(0, 80).replace(/[,()%*\\"]/g, ' ').trim()
 
 export function consultaSalidas(cliente: SupabaseClient, filtros: FiltrosSalidas) {
-  let consulta = cliente.from('salidas').select('id,user_id,cue,clave,escuela,titulo,fecha,destino,observaciones,estado_id,enviar_mail,mail_enviado_at,created_at,visado_at,visado_nombre', { count: 'exact' })
+  let consulta = cliente.from('salidas').select('id,id_hex,tipo_id,user_id,cue,clave,escuela,titulo,fecha,destino,observaciones,estado_id,enviar_mail,mail_enviado_at,created_at,visado_at,visado_nombre', { count: 'exact' })
   if (filtros.estado) consulta = consulta.eq('estado_id', Number(filtros.estado))
   const texto = limpiarBusquedaSalidas(filtros.busqueda)
   if (texto) consulta = consulta.or(['titulo', 'destino', 'escuela', 'clave', 'cue'].map((campo) => `${campo}.ilike.%${texto}%`).join(','))
@@ -35,10 +35,10 @@ export function tablaSalidas(salidas: SalidaListado[], estados: { id: number; no
   return {
     title: 'Salidas educativas',
     subtitle: `${organizacion} · ${detalles}`,
-    headers: ['Fecha', 'Título', 'Destino', 'Escuela', 'Clave', 'CUE', 'Estado'],
-    widths: [13, 30, 25, 28, 17, 15, 20],
+    headers: ['ID', 'Fecha', 'Título', 'Destino', 'Escuela', 'Clave', 'CUE', 'Estado'],
+    widths: [10, 13, 30, 25, 28, 17, 15, 20],
     rows: salidas.map((s) => [
-      s.fecha.split('-').reverse().join('/'), s.titulo, s.destino, s.escuela, s.clave ?? '', s.cue,
+      s.id_hex, s.fecha.split('-').reverse().join('/'), s.titulo, s.destino, s.escuela, s.clave ?? '', s.cue,
       estados.find((e) => e.id === s.estado_id)?.nombre ?? 'Sin estado',
     ]),
   }

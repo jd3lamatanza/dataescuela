@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icon'
 import { col } from '../ui/Calendario'
 
 interface Estado { id: number; nombre: string; color: string; orden: number; activo: boolean }
+interface TipoSalida { id: number; nombre: string; orden: number; aprobacion_automatica: boolean }
 type Salida = SalidaListado
 interface Archivo { id: number; nombre: string; mime: string | null; bytes: number | null }
 interface Mensaje { id: number; rol: Role; autor: string; texto: string; estado_id: number | null; created_at: string }
@@ -25,14 +26,15 @@ const tam = (n: number | null) => (n == null ? '' : n < 1024 * 1024 ? `${Math.ma
 
 const EstadoChip = ({ e }: { e?: Estado }) => <span class={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${col(e?.color).chip}`}>{e?.nombre ?? '—'}</span>
 
-function Visado({ salida, onChange, disabled = false }: { salida: Salida; onChange(): void; disabled?: boolean }) {
+function Visado({ salida, onChange, tipos, disabled = false }: { salida: Salida; onChange(): void; tipos: TipoSalida[]; disabled?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [registrado, setRegistrado] = useState(false)
   const visada = !!salida.visado_at || registrado
   const visar = async () => {
     setBusy(true)
     try {
-      if (!await confirmar('Visar salida educativa', { text: 'Una vez confirmado, el visado no se puede quitar.', ok: 'Visar' })) return
+      const automatica = tipos.find((t) => t.id === salida.tipo_id)?.aprobacion_automatica
+      if (!await confirmar('Visar salida educativa', { text: `Una vez confirmado, el visado no se puede quitar.${automatica ? ' Esta salida se aprobará automáticamente.' : ''}`, ok: 'Visar' })) return
       const { error } = await supabase.rpc('salida_visar', { p_id: salida.id })
       if (error) throw error
       setRegistrado(true)
@@ -52,10 +54,17 @@ function Visado({ salida, onChange, disabled = false }: { salida: Salida; onChan
 
 export function Salidas() {
   const { user } = useAuth()
-  return user?.role === 'distrital' ? <SalidasDistrital key={user.id} /> : <SalidasGeneral key={user?.id} />
+  const tipos = useAsync(async () => {
+    const r = await supabase.from('salida_tipos').select('id,nombre,orden,aprobacion_automatica').order('orden')
+    if (r.error) throw r.error
+    return r.data as TipoSalida[]
+  }, [])
+  if (tipos.error) return <Alert tone="error">{tipos.error}</Alert>
+  if (!tipos.data) return <Spinner />
+  return user?.role === 'distrital' ? <SalidasDistrital key={user.id} tipos={tipos.data} /> : <SalidasGeneral key={user?.id} tipos={tipos.data} />
 }
 
-function SalidasDistrital() {
+function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
   const [q, setQ] = useState('')
   const [estado, setEstado] = useState('')
   const [pagina, setPagina] = useState(1)
@@ -126,8 +135,9 @@ function SalidasDistrital() {
         <button key={s.id} type="button" onClick={() => setAbierta(s.id)} class="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-sky-300 hover:bg-sky-50">
           <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${col(data.estados.find((e) => e.id === s.estado_id)?.color).card}`}><Icon name="bus" /></span>
           <span class="min-w-0 flex-1">
-            <span class="block truncate font-medium text-slate-900">{s.titulo}</span>
+            <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">#{s.id_hex}</span> · {s.titulo}</span>
             <span class="block truncate text-xs text-slate-500">{fecha(s.fecha)} · {s.destino} · {s.escuela}{s.clave ? ` (${s.clave})` : ''}</span>
+            <span class="block text-xs text-slate-500">{tipos.find((t) => t.id === s.tipo_id)?.nombre ?? 'Tipo sin especificar'}</span>
             {s.visado_at && <span class="mt-1 block text-xs font-medium text-emerald-700">✓ {textoVisado(s)}</span>}
           </span>
           <EstadoChip e={data.estados.find((e) => e.id === s.estado_id)} />
@@ -135,12 +145,12 @@ function SalidasDistrital() {
       ))}
     </div>
     {listo && data && <>{data.total <= tamano && <p class="mt-3 text-sm text-slate-500">{data.total} salida(s)</p>}<Pager page={pagina} total={data.total} size={tamano} onPage={setPagina} /></>}
-    {nueva && <Formulario distrital onClose={() => setNueva(false)} onDone={(id) => { setNueva(false); reload(); setAbierta(id) }} />}
-    {abierta != null && <Detalle id={abierta} estados={data?.estados ?? []} onClose={() => setAbierta(null)} onChange={reload} />}
+    {nueva && <Formulario distrital tipos={tipos} onClose={() => setNueva(false)} onDone={(id) => { setNueva(false); reload(); setAbierta(id) }} />}
+    {abierta != null && <Detalle id={abierta} tipos={tipos} estados={data?.estados ?? []} onClose={() => setAbierta(null)} onChange={reload} />}
   </>
 }
 
-function SalidasGeneral() {
+function SalidasGeneral({ tipos }: { tipos: TipoSalida[] }) {
   const { user } = useAuth()
   const distrito = user?.role === 'distrital'
   const escolar = user?.role === 'escolar'
@@ -187,23 +197,24 @@ function SalidasGeneral() {
             <button type="button" onClick={() => setAbierta(s.id)} class="flex w-full min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left hover:bg-sky-50">
               <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${col(estadoDe(s.estado_id)?.color).card}`}><Icon name="bus" /></span>
               <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium text-slate-900">{s.titulo}</span>
+                <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">#{s.id_hex}</span> · {s.titulo}</span>
                 <span class="block truncate text-xs text-slate-500">{fecha(s.fecha)} · {s.destino}{!propia ? ` · ${s.escuela}${s.clave ? ` (${s.clave})` : ''}` : ''}</span>
+                <span class="block text-xs text-slate-500">{tipos.find((t) => t.id === s.tipo_id)?.nombre ?? 'Tipo sin especificar'}</span>
               </span>
               <EstadoChip e={estadoDe(s.estado_id)} />
             </button>
-            {areal && <div class="border-t border-slate-100 px-3 py-2 sm:max-w-52 sm:border-t-0 sm:border-l"><Visado salida={s} onChange={reload} /></div>}
+            {areal && <div class="border-t border-slate-100 px-3 py-2 sm:max-w-52 sm:border-t-0 sm:border-l"><Visado salida={s} tipos={tipos} onChange={reload} /></div>}
           </div>
         ))}
       </div>
-      {nueva && <Formulario onClose={() => setNueva(false)} onDone={(id) => { setNueva(false); reload(); setAbierta(id) }} />}
-      {abierta != null && <Detalle id={abierta} estados={estados} onClose={() => setAbierta(null)} onChange={reload} />}
+      {nueva && <Formulario tipos={tipos} onClose={() => setNueva(false)} onDone={(id) => { setNueva(false); reload(); setAbierta(id) }} />}
+      {abierta != null && <Detalle id={abierta} tipos={tipos} estados={estados} onClose={() => setAbierta(null)} onChange={reload} />}
     </>
   )
 }
 
-function Formulario({ onClose, onDone, distrital = false }: { onClose(): void; onDone(id: number): void; distrital?: boolean }) {
-  const [f, setF] = useState({ titulo: '', fecha: '', destino: '', obs: '' })
+function Formulario({ onClose, onDone, tipos, distrital = false }: { onClose(): void; onDone(id: number): void; tipos: TipoSalida[]; distrital?: boolean }) {
+  const [f, setF] = useState({ titulo: '', fecha: '', destino: '', obs: '', tipo: '' })
   const [files, setFiles] = useState<File[]>([])
   const [busqueda, setBusqueda] = useState('')
   const [escuela, setEscuela] = useState<Escuela | null>(null)
@@ -236,10 +247,10 @@ function Formulario({ onClose, onDone, distrital = false }: { onClose(): void; o
     let id: number | undefined
     try {
       setPaso('Guardando salida…')
-      const datos = { p_titulo: f.titulo, p_fecha: f.fecha, p_destino: f.destino, p_obs: f.obs }
+      const datos = { p_titulo: f.titulo, p_fecha: f.fecha, p_destino: f.destino, p_obs: f.obs, p_tipo: Number(f.tipo) }
       const { data, error } = distrital
-        ? await supabase.rpc('salida_crear_distrital', { ...datos, p_escuela: escuela!.id })
-        : await supabase.rpc('salida_crear', { ...datos, p_mail: false })
+        ? await supabase.rpc('salida_crear_distrital_tipificada', { ...datos, p_escuela: escuela!.id })
+        : await supabase.rpc('salida_crear_tipificada', datos)
       if (error) throw new Error(error.message)
       id = data as number
       for (const [i, file] of files.entries()) {
@@ -278,6 +289,11 @@ function Formulario({ onClose, onDone, distrital = false }: { onClose(): void; o
           <Lbl label="Fecha"><input class={FIELD} type="date" value={f.fecha} onInput={set('fecha')} required /></Lbl>
         </div>
         <Lbl label="Destino"><input class={FIELD} value={f.destino} onInput={set('destino')} required minLength={2} maxLength={200} /></Lbl>
+        <Lbl label="Tipo de Salida"><select class={FIELD} value={f.tipo} required onChange={(e) => setF({ ...f, tipo: e.currentTarget.value })}>
+          <option value="">Seleccioná un tipo de salida</option>
+          {tipos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+        </select></Lbl>
+        {tipos.find((t) => String(t.id) === f.tipo)?.aprobacion_automatica && <p class="text-xs text-slate-600">Esta salida se aprobará automáticamente cuando la vise el inspector.</p>}
         <Lbl label="Observaciones (opcional)"><textarea class={`${FIELD} min-h-24 py-2`} value={f.obs} onInput={set('obs')} maxLength={3000} /></Lbl>
         <div>
           <p class="mb-1 text-sm font-medium text-slate-700">Documentación</p>
@@ -304,7 +320,7 @@ function Formulario({ onClose, onDone, distrital = false }: { onClose(): void; o
   )
 }
 
-function Detalle({ id, estados, onClose, onChange }: { id: number; estados: Estado[]; onClose(): void; onChange(): void }) {
+function Detalle({ id, estados, tipos, onClose, onChange }: { id: number; estados: Estado[]; tipos: TipoSalida[]; onClose(): void; onChange(): void }) {
   const { user } = useAuth()
   const distrito = user?.role === 'distrital'
   const areal = user?.role === 'areal'
@@ -314,6 +330,7 @@ function Detalle({ id, estados, onClose, onChange }: { id: number; estados: Esta
   const [busy, setBusy] = useState(false)
   const [prev, setPrev] = useState<{ nombre: string; url: string } | null>(null)
   const [subiendo, setSubiendo] = useState<string | null>(null)
+  const [tipo, setTipo] = useState('')
 
   const { data, loading, error, reload } = useAsync(async () => {
     const [s, a, m, ed, du] = await Promise.all([
@@ -371,13 +388,25 @@ function Detalle({ id, estados, onClose, onChange }: { id: number; estados: Esta
       {loading && !data ? <Spinner /> : data && (
         <div class="space-y-5">
           <div class="flex flex-wrap items-center gap-2"><EstadoChip e={estadoDe(data.s.estado_id)} />{data.s.mail_enviado_at && <span class="text-xs text-slate-500">Correo enviado el {fechaHora(data.s.mail_enviado_at)}</span>}</div>
-          {areal ? <Visado salida={data.s} onChange={refresh} disabled={busy} /> : data.s.visado_at && <p class="text-sm font-medium text-emerald-700">✓ {textoVisado(data.s)}</p>}
+          {areal ? <Visado salida={data.s} tipos={tipos} onChange={refresh} disabled={busy} /> : data.s.visado_at && <p class="text-sm font-medium text-emerald-700">✓ {textoVisado(data.s)}</p>}
           <dl class="grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt class="text-xs uppercase text-slate-500">Identificador</dt><dd>#{data.s.id_hex}</dd></div>
+            <div><dt class="text-xs uppercase text-slate-500">Tipo de Salida</dt><dd>{tipos.find((t) => t.id === data.s.tipo_id)?.nombre ?? 'Sin especificar'}</dd></div>
             <div><dt class="text-xs uppercase text-slate-500">Escuela</dt><dd>{data.s.escuela}{data.s.clave ? ` · ${data.s.clave}` : ''}</dd></div>
             <div><dt class="text-xs uppercase text-slate-500">Fecha</dt><dd>{fecha(data.s.fecha)}</dd></div>
             <div><dt class="text-xs uppercase text-slate-500">Destino</dt><dd>{data.s.destino}</dd></div>
             <div><dt class="text-xs uppercase text-slate-500">Observaciones</dt><dd class="whitespace-pre-line">{data.s.observaciones || 'Sin observaciones'}</dd></div>
           </dl>
+          {data.editable && !data.s.visado_at && <form class="flex flex-wrap items-end gap-2" onSubmit={(e) => {
+            e.preventDefault()
+            if (tipo) void run(supabase.rpc('salida_tipo_guardar', { p_id: id, p_tipo: Number(tipo) }), 'Tipo actualizado', () => setTipo(''))
+          }}>
+            <div class="min-w-0 flex-1 basis-64"><Lbl label="Cambiar tipo de salida"><select class={FIELD} required value={tipo} onChange={(e) => setTipo(e.currentTarget.value)}>
+              <option value="">Seleccioná un tipo</option>
+              {tipos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+            </select></Lbl></div>
+            <button type="submit" class={BTN_SECONDARY} disabled={busy || !tipo}>Guardar tipo</button>
+          </form>}
 
           <section>
             <h3 class="mb-1.5 text-sm font-semibold text-slate-900">Documentación ({data.archivos.length})</h3>
