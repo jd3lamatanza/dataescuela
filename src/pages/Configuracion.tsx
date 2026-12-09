@@ -11,7 +11,10 @@ interface DatosEmail {
   nombre_remitente: string
 }
 
-const TABS: TabItem[] = [{ id: 'email', label: 'Email', icon: 'settings', color: 'sky' }]
+const TABS: TabItem[] = [
+  { id: 'email', label: 'Email', icon: 'settings', color: 'sky' },
+  { id: 'actas', label: 'Membrete de actas', icon: 'book', color: 'violet' },
+]
 
 async function cargar() {
   const { data, error } = await supabase.from('configuracion_email').select('salidas_destino,sistema_remitente,respuesta,nombre_remitente').eq('id', true).maybeSingle()
@@ -20,13 +23,52 @@ async function cargar() {
 }
 
 export function Configuracion() {
+  const [tab, setTab] = useState('email')
   const { data, error, loading, reload } = useAsync(async () => ({ valor: await cargar() }), [])
   return <>
     <PageHeader title="Configuración" subtitle="Parámetros generales del sistema" />
-    <TabBar label="Configuración" items={TABS} active="email" onChange={() => {}} />
-    {error && <Alert tone="error">{error}</Alert>}
-    {loading && !data ? <Spinner /> : data && <Formulario key={JSON.stringify(data.valor)} inicial={data.valor} onGuardado={reload} />}
+    <TabBar label="Configuración" items={TABS} active={tab} onChange={setTab} />
+    {tab === 'email' ? <>
+      {error && <Alert tone="error">{error}</Alert>}
+      {loading && !data ? <Spinner /> : data && <Formulario key={JSON.stringify(data.valor)} inicial={data.valor} onGuardado={reload} />}
+    </> : <Membrete />}
   </>
+}
+
+function Membrete() {
+  const { data, error, loading, reload } = useAsync(async () => {
+    const r = await supabase.from('actas_configuracion').select('membrete').eq('id', true).maybeSingle()
+    if (r.error) throw r.error
+    return { membrete: r.data?.membrete ?? '' }
+  }, [])
+  if (error) return <Alert tone="error">{error}</Alert>
+  if (loading || !data) return <Spinner />
+  return <FormularioMembrete key={data.membrete} inicial={data.membrete} onGuardado={reload} />
+}
+
+function FormularioMembrete({ inicial, onGuardado }: { inicial: string; onGuardado(): void }) {
+  const [membrete, setMembrete] = useState(inicial)
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const guardar = async (e: Event) => {
+    e.preventDefault()
+    setError(''); setGuardando(true)
+    try {
+      const { error: err } = await supabase.from('actas_configuracion').upsert({ id: true, membrete: membrete.trim(), updated_at: new Date().toISOString() })
+      if (err) throw err
+      toast.ok('Membrete guardado')
+      onGuardado()
+    } catch (err) { setError(mensaje(err)) }
+    finally { setGuardando(false) }
+  }
+  return <Card title="Membrete de actas" class="max-w-3xl">
+    <p class="mb-4 text-sm text-slate-600">El texto se mostrará en las actas de los inspectores. Dejalo vacío para no mostrar membrete.</p>
+    <form onSubmit={guardar} class="space-y-4">
+      {error && <Alert tone="error">{error}</Alert>}
+      <Lbl label="Membrete"><textarea class={FIELD} rows={5} maxLength={4000} value={membrete} disabled={guardando} onInput={(e) => setMembrete(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar membrete'}</button></div>
+    </form>
+  </Card>
 }
 
 function Formulario({ inicial, onGuardado }: { inicial: DatosEmail | null; onGuardado(): void }) {

@@ -141,7 +141,7 @@ export function Labores() {
         )}
       </Card>
       <Pager page={page} total={data?.total ?? 0} onPage={(p) => setParams({ page: p > 1 ? p : null })} />
-      {edit && <Formulario item={edit} cats={cats.data ?? []} onClose={() => setEdit(null)} onDone={() => { setEdit(null); lista.reload() }} />}
+      {edit && <FormularioLabor item={edit} cats={cats.data ?? []} onClose={() => setEdit(null)} onDone={() => { setEdit(null); lista.reload() }} />}
       {ver && <Detalle l={ver} propia={ver.user_id === user?.id} onClose={cerrar} />}
     </>
   )
@@ -188,7 +188,7 @@ function Detalle({ l, propia, onClose }: { l: Labor; propia: boolean; onClose():
   )
 }
 
-function Formulario({ item, cats, onClose, onDone }: { item: Partial<Labor>; cats: (Cat & { coleccion: string })[]; onClose(): void; onDone(): void }) {
+export function FormularioLabor({ item, cats, adjunto, onClose, onDone }: { item: Partial<Labor>; cats: (Cat & { coleccion: string })[]; adjunto?: File; onClose(): void; onDone(id: number): void }) {
   const hoy = new Date().toISOString().slice(0, 10)
   const idDe = (c: string, n?: string) => String(cats.find((x) => x.coleccion === c && x.nombre === n)?.id ?? '')
   const [v, setV] = useState({
@@ -197,7 +197,8 @@ function Formulario({ item, cats, onClose, onDone }: { item: Partial<Labor>; cat
   })
   const [equipo, setEquipo] = useState(item.equipo ?? false)
   const [part, setPart] = useState<string[]>((item.participantes ?? []).map((p) => p.user_id))
-  const [nuevos, setNuevos] = useState<File[]>([])
+  const [nuevos, setNuevos] = useState<File[]>(adjunto ? [adjunto] : [])
+  const [guardadoId, setGuardadoId] = useState<number | null>(item.id ?? null)
   const [existentes, setExistentes] = useState<Archivo[]>(item.archivos ?? [])
   const [busy, setBusy] = useState<string | null>(null)
   const [pct, setPct] = useState(0)
@@ -217,20 +218,23 @@ function Formulario({ item, cats, onClose, onDone }: { item: Partial<Labor>; cat
     if (equipo && part.length === 0) return setErr('Elegí al menos un inspector participante')
     setBusy('Guardando…')
     const { data: id, error } = await supabase.rpc('labor_guardar', {
-      p_id: item.id ?? null, p_fecha: v.fecha, p_lugar: Number(v.lugar), p_tipo: Number(v.tipo), p_dimension: Number(v.dimension),
+      p_id: guardadoId, p_fecha: v.fecha, p_lugar: Number(v.lugar), p_tipo: Number(v.tipo), p_dimension: Number(v.dimension),
       p_motivo: v.motivo, p_evento: Number(v.evento), p_acuerdos: v.acuerdos, p_equipo: equipo, p_participantes: equipo ? part : [],
     })
     if (error) { setBusy(null); return setErr(error.message) }
+    setGuardadoId(id as number)
     try {
       await sincronizarLabor(id as number)
       for (let i = 0; i < nuevos.length; i++) {
         setBusy(`Subiendo ${i + 1} de ${nuevos.length}: ${nuevos[i].name}`); setPct(0)
         await subirProbanza(id as number, nuevos[i], setPct)
+        const subido = nuevos[i]
+        setNuevos((actuales) => actuales.filter((f) => f !== subido))
       }
       if (nuevos.length) await sincronizarLabor(id as number)
-      toast.ok(item.id ? 'Labor actualizada' : 'Labor creada'); onDone()
+      toast.ok(item.id ? 'Labor actualizada' : 'Labor creada'); onDone(id as number)
     } catch (ex) {
-      setBusy(null); setErr(`La labor se guardó, pero falló Drive: ${ex instanceof Error ? ex.message : 'error'}. Abrila desde la lista para reintentar.`)
+      setBusy(null); setErr(`La labor se guardó, pero falló Drive: ${ex instanceof Error ? ex.message : 'error'}. Reintentá desde este formulario o abrila desde la lista.`)
     }
   }
 
@@ -262,11 +266,11 @@ function Formulario({ item, cats, onClose, onDone }: { item: Partial<Labor>; cat
           <label class="flex min-h-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center text-sm text-slate-600 hover:border-sky-400 hover:bg-sky-50">
             <Icon name="download" class="size-6 rotate-180 text-slate-400" />
             Tocá para elegir archivos (cualquier tipo, sin límite de cantidad ni peso)
-            <input type="file" multiple class="sr-only" onChange={(e) => { setNuevos([...nuevos, ...Array.from(e.currentTarget.files ?? [])]); e.currentTarget.value = '' }} />
+            <input type="file" multiple class="sr-only" disabled={!!busy} onChange={(e) => { setNuevos([...nuevos, ...Array.from(e.currentTarget.files ?? [])]); e.currentTarget.value = '' }} />
           </label>
           <ul class="mt-2 space-y-1 text-sm">
             {existentes.map((a) => <li class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate">{a.nombre}</span><button type="button" class="text-red-600 hover:underline" onClick={() => quitar(a)}>Quitar</button></li>)}
-            {nuevos.map((a, i) => <li class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate">{a.name} <span class="text-xs text-slate-400">nuevo · {tam(a.size)}</span></span><button type="button" class="text-red-600 hover:underline" onClick={() => setNuevos(nuevos.filter((_, j) => j !== i))}>Sacar</button></li>)}
+            {nuevos.map((a, i) => <li class="flex items-center gap-2"><span class="min-w-0 flex-1 truncate">{a.name} <span class="text-xs text-slate-400">nuevo · {tam(a.size)}</span></span>{a !== adjunto && <button type="button" disabled={!!busy} class="text-red-600 hover:underline" onClick={() => setNuevos(nuevos.filter((_, j) => j !== i))}>Sacar</button>}</li>)}
           </ul>
         </div>
         {busy && <div class="space-y-1 text-sm text-slate-600"><p>{busy}</p><div class="h-2 overflow-hidden rounded bg-slate-200"><div class="h-full bg-sky-600 transition-all" style={{ width: `${pct}%` }} /></div></div>}

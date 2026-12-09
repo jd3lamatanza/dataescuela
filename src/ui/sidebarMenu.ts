@@ -44,6 +44,7 @@ export const ESTILOS_MODULOS: Record<string, Apariencia> = {
   'agenda-areal': agenda, 'agenda-distrito': agenda,
   'agenda-supervision-distrito': estilo('search', '#0c4a6e', '#a8e0f5'),
   labores, 'labores-distrito': labores,
+  'mis-actas': estilo('document-seal', '#155e75', '#a5f3fc'),
   eav: verano, 'eav-escolar': verano,
   'ayuda-escolar': estilo('help', '#075985', '#bae6fd'),
   'ayuda-distrital': estilo('help', '#075985', '#bae6fd'),

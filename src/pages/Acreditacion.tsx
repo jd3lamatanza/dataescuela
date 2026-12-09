@@ -395,7 +395,7 @@ function ConfigurarFirmas({ evento, onClose, onDone }: { evento: Evento; onClose
   </Modal>
 }
 
-function Firmas({ areal, onChange }: { areal: boolean; onChange?(): void }) {
+export function Firmas({ areal, onChange }: { areal: boolean; onChange?(): void }) {
   const { user } = useAuth()
   const { data, error, loading, reload } = useAsync(listarFirmas, [])
   const [busy, setBusy] = useState(false)

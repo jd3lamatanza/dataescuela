@@ -69,7 +69,7 @@ export const Modal = ({ title, onClose, children, wide }: { title: string; onClo
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     addEventListener('keydown', k)
     return () => removeEventListener('keydown', k)
-  }, [])
+  }, [onClose])
   return (
     <div class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class={`flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-xl bg-white shadow-2xl sm:rounded-xl ${wide ? 'sm:max-w-4xl' : 'sm:max-w-lg'}`} role="dialog" aria-modal="true" aria-label={title}>

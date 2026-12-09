@@ -78,6 +78,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'agenda-eoes', label: 'Agenda de EOE', path: '/agenda-eoes', icon: 'calendar', roles: ['areal'] },
   { id: 'agenda-directivos', label: 'Agenda de Directivos', path: '/agenda-directivos', icon: 'calendar', roles: ['areal'] },
   { id: 'labores', label: 'Labores', path: '/labores', icon: 'clipboard', roles: ['areal'], primary: true },
+  { id: 'mis-actas', label: 'Mis Actas', path: '/mis-actas', icon: 'clipboard', roles: ['areal'] },
   { id: 'labores-distrito', label: 'Labores', path: '/labores-distrito', icon: 'clipboard', roles: ['distrital'], primary: true },
   { id: 'eav', label: 'Escuela de Verano', path: '/eav', icon: 'sun', roles: ['distrital'], primary: true },
   { id: 'eav-escolar', label: 'Escuela de Verano', path: '/eav-escolar', icon: 'sun', roles: ['escolar'], primary: true },
