@@ -12,8 +12,16 @@ test('el menú distrital agrupa todos los módulos una sola vez', () => {
   assert.deepEqual([...agrupados].sort(), modulos.filter((m) => m.id !== 'inicio' && m.id !== 'mensajes').map((m) => m.id).sort())
   assert.equal(new Set(agrupados).size, agrupados.length)
   assert.ok(grupos.find((g) => g.id === 'inspectores').modulos.some((m) => m.id === 'labores-distrito'))
+  assert.ok(grupos.find((g) => g.id === 'inspectores').modulos.some((m) => m.id === 'supervision-actas'))
   assert.ok(grupos.find((g) => g.id === 'sistema').modulos.some((m) => m.id === 'usuarios-distrito'))
   assert.ok(grupos.find((g) => g.id === 'utilidades').modulos.some((m) => m.id === 'acreditacion'))
+})
+
+test('supervisión de actas está disponible solo para distrital', () => {
+  for (const role of ROLES) {
+    assert.equal(modulesFor(role).some((m) => m.id === 'supervision-actas'), role === 'distrital')
+  }
+  assert.ok(modulesForUser({ role: 'distrital', permiso_avanzado: false }).some((m) => m.id === 'supervision-actas'))
 })
 
 test('Home y Mensajes quedan arriba y los demás módulos se ordenan alfabéticamente', () => {

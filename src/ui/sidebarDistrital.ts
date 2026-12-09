@@ -33,6 +33,7 @@ const CATEGORIA_POR_MODULO: Record<string, CategoriaDistrital> = {
   'pin-validacion': 'escuelas',
   inspectores: 'inspectores',
   'proyectos-areales': 'inspectores',
+  'supervision-actas': 'inspectores',
   disposiciones: 'inspectores',
   'agenda-distrito': 'inspectores',
   'agenda-supervision-distrito': 'escuelas',

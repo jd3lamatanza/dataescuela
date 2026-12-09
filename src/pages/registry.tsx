@@ -45,6 +45,7 @@ import { LegajoDigital } from './LegajoDigital'
 import { BuscarTrayectoria } from './BuscarTrayectoria'
 import { IncompatibilidadHoraria } from './IncompatibilidadHoraria'
 import { MisActas } from './MisActas'
+import { SupervisionActas } from './SupervisionActas'
 
 const Pendiente = (titulo: string) => () => (
   <>
@@ -102,6 +103,7 @@ export const PAGES: Record<string, ComponentType> = {
   'agenda-supervision-distrito': AgendaSupervisionDistrital,
   labores: Labores,
   'mis-actas': MisActas,
+  'supervision-actas': SupervisionActas,
   eav: EscuelaVerano,
   'eav-escolar': EscuelaVeranoEscolar,
   'labores-distrito': Labores,

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { validarCuerpo, validarTitulo, type DocumentoActa, type FirmaActa, type FragmentoActa, type ParrafoActa } from '../../supabase/functions/_shared/actas'
+import { validarCuerpo, validarTitulo, type FirmaActa, type FragmentoActa, type ParrafoActa } from '../../supabase/functions/_shared/actas'
+import type { ActaAbierta } from '../lib/actas'
 import { llamarDrive } from '../lib/drive'
 import { Alert, BTN_PRIMARY, BTN_SECONDARY, FIELD, Lbl, toast } from '../ui/kit'
 
 export type PreparacionActa = { encabezado: string; cierre: string; firma: FirmaActa; version: string; firma_id: number }
-export type ActaAbierta = { titulo: string; documento: DocumentoActa; drive_file_id: string }
 
 function mostrar(editor: HTMLElement, parrafos: ParrafoActa[]) {
   editor.replaceChildren()

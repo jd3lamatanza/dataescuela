@@ -131,12 +131,28 @@ Deno.serve(async (req) => {
     const [perfil, real] = await Promise.all([user.rpc('mi_perfil'), user.rpc('real_role')])
     if (perfil.error || real.error) throw new Error('No se pudo verificar el acceso.')
     const usuario: unknown = perfil.data?.id
-    if (perfil.data?.role !== 'areal' || !['areal', 'distrital'].includes(real.data) || !uuid(usuario)) throw new HttpError(403, 'Sin permiso para acceder a las actas.')
+    const areal = perfil.data?.role === 'areal' && ['areal', 'distrital'].includes(real.data)
+    const distrital = perfil.data?.role === 'distrital' && real.data === 'distrital'
+    if ((!areal && !distrital) || !uuid(usuario)) throw new HttpError(403, 'Sin permiso para acceder a las actas.')
     const texto = await req.text()
     if (new TextEncoder().encode(texto).length > 2 * 1024 * 1024) throw new HttpError(413, 'La solicitud supera el tamaño permitido.')
     let body: Record<string, unknown>
     try { body = JSON.parse(texto) } catch { throw new HttpError(400, 'Solicitud inválida.') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Solicitud inválida.')
+    if (body.action === 'abrir_distrital') {
+      if (!distrital) throw new HttpError(403, 'Sin permiso para supervisar actas.')
+      if (!uuid(body.id) || !uuid(body.inspector)) throw new HttpError(400, 'Acta o inspector inválido.')
+      const registro = await admin.from('actas_areales').select('id,usuario_id,titulo,drive_file_id,eliminando').eq('id', body.id).eq('usuario_id', body.inspector).maybeSingle()
+      if (registro.error) throw new Error('No se pudo consultar el acta.')
+      if (!registro.data || !driveId(registro.data.drive_file_id) || registro.data.eliminando) throw new HttpError(404, 'Acta inexistente.')
+      const carpeta = await admin.from('actas_carpetas').select('drive_folder_id').eq('usuario_id', body.inspector).maybeSingle()
+      if (carpeta.error || !driveId(carpeta.data?.drive_folder_id)) throw new Error('No se pudo consultar la carpeta del inspector.')
+      const token = await tokenDrive()
+      await verificarCarpeta(token, carpeta.data.drive_folder_id, body.inspector)
+      const documento = await leerArchivo(token, registro.data.drive_file_id, carpeta.data.drive_folder_id, body.id)
+      return json({ documento, titulo: registro.data.titulo, drive_file_id: registro.data.drive_file_id })
+    }
+    if (!areal) throw new HttpError(403, 'Solo el inspector puede gestionar sus actas.')
     if (!['preparar', 'crear', 'abrir', 'guardar', 'eliminar'].includes(String(body.action))) throw new HttpError(400, 'Operación no válida.')
     let titulo: string | undefined
     let cuerpo

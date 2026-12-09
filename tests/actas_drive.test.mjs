@@ -196,3 +196,38 @@ test('impide crear un acta si cambió la plantilla o firma vista en el editor', 
   assert.equal((await s.llamar({ action: 'crear', titulo: 'Acta', cuerpo: cuerpo('Texto') })).status, 409)
   assert.equal(s.estado.subir, 0)
 })
+
+test('distrital puede leer actas del inspector seleccionado, pero no modificarlas', async () => {
+  const s = servicio()
+  const { id } = await (await s.llamar({ action: 'crear', titulo: 'Acta', cuerpo: cuerpo('Texto') })).json()
+  s.estado.usuario = OTHER
+  s.estado.rol = 'distrital'
+  s.estado.real = 'distrital'
+  const lectura = await s.llamar({ action: 'abrir_distrital', id, inspector: OWNER })
+  assert.equal(lectura.status, 200)
+  assert.equal((await lectura.json()).documento.cuerpo[0].fragmentos[0].texto, 'Texto')
+  assert.equal((await s.llamar({ action: 'abrir_distrital', id, inspector: OTHER })).status, 404)
+  for (const action of ['abrir', 'preparar', 'crear', 'guardar', 'eliminar']) {
+    assert.equal((await s.llamar({ action, id, inspector: OWNER, titulo: 'Cambio', cuerpo: cuerpo('Cambio') })).status, 403)
+  }
+  assert.equal(s.estado.filas.size, 1)
+  assert.equal(s.estado.archivos.size, 1)
+  s.estado.rol = 'areal'
+  assert.equal((await s.llamar({ action: 'abrir_distrital', id, inspector: OWNER })).status, 403)
+  s.estado.rol = 'distrital'
+  s.estado.real = 'escolar'
+  assert.equal((await s.llamar({ action: 'abrir_distrital', id, inspector: OWNER })).status, 403)
+})
+
+test('la supervisión no descarga archivos en proceso de eliminación o carpetas ajenas', async () => {
+  const s = servicio()
+  const { id } = await (await s.llamar({ action: 'crear', titulo: 'Acta', cuerpo: cuerpo('Texto') })).json()
+  s.estado.usuario = OTHER
+  s.estado.rol = 'distrital'
+  s.estado.real = 'distrital'
+  s.estado.filas.get(id).eliminando = true
+  assert.equal((await s.llamar({ action: 'abrir_distrital', id, inspector: OWNER })).status, 404)
+  s.estado.filas.get(id).eliminando = false
+  s.estado.propietarioCarpeta = OTHER
+  assert.equal((await s.llamar({ action: 'abrir_distrital', id, inspector: OWNER })).status, 503)
+})

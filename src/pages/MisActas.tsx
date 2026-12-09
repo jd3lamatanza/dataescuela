@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'preact/hooks'
-import { validarDocumento } from '../../supabase/functions/_shared/actas'
 import { useAuth } from '../lib/auth'
-import { crearDocxActa, crearPdfActa } from '../lib/actasExport'
-import { descargar } from '../lib/download'
+import { crearPdfActa } from '../lib/actasExport'
+import { abrirActa, descargarActa, fechaActa, nombreArchivoActa, type ActaAbierta } from '../lib/actas'
 import { llamarDrive } from '../lib/drive'
 import { useAsync, useDebounced } from '../lib/hooks'
 import { sincronizarLabor, subirProbanza } from '../lib/labores'
 import { supabase } from '../lib/supabase'
 import { Alert, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, RowMenu, Spinner, TabBar, confirmar, toast } from '../ui/kit'
 import { Icon } from '../ui/Icon'
-import { EditorActa, type ActaAbierta, type PreparacionActa } from './EditorActa'
+import { EditorActa, type PreparacionActa } from './EditorActa'
 import { FormularioLabor } from './Labores'
 import { PlantillaActa } from './PlantillaActa'
 
@@ -18,15 +17,6 @@ type Adjunto = { archivo: File; tipo: 'existente' | 'nueva' }
 const SIZE = 15
 const mensaje = (e: unknown) => e instanceof Error ? e.message : 'No se pudo completar la operación.'
 const llamar = async (body: Record<string, unknown>) => (await llamarDrive('actas-drive', body)).json()
-const nombreArchivo = (s: string) => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim().slice(0, 150) || 'Acta'
-const fecha = (s: string) => new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(s))
-
-async function abrir(id: string): Promise<ActaAbierta> {
-  const data = await llamar({ action: 'abrir', id })
-  if (typeof data.titulo !== 'string' || typeof data.drive_file_id !== 'string') throw new Error('Respuesta inválida al abrir el acta.')
-  return { titulo: data.titulo, documento: validarDocumento(data.documento, id), drive_file_id: data.drive_file_id }
-}
-
 export function MisActas() {
   const { user } = useAuth()
   if (!user || user.role !== 'areal') return null
@@ -84,7 +74,7 @@ function ModuloActas({ usuario }: { usuario: string }) {
   }
   const editar = async (id: string) => {
     setOcupado(true)
-    try { setAbierta(await abrir(id)); setPreparacion(null); setSucio(false); setTab('redactar') }
+    try { setAbierta(await abrirActa(id)); setPreparacion(null); setSucio(false); setTab('redactar') }
     catch (e) { toast.error(mensaje(e)) } finally { setOcupado(false) }
   }
   const eliminar = async (f: Fila) => {
@@ -95,17 +85,15 @@ function ModuloActas({ usuario }: { usuario: string }) {
   }
   const archivoPdf = async (f: Fila) => {
     if (config.data == null) throw new Error('No se pudo consultar el membrete.')
-    const acta = await abrir(f.id)
+    const acta = await abrirActa(f.id)
     const bytes = await crearPdfActa(acta.documento, acta.titulo, config.data)
-    return new File([Uint8Array.from(bytes)], `${nombreArchivo(acta.titulo)}.pdf`, { type: 'application/pdf' })
+    return new File([Uint8Array.from(bytes)], `${nombreArchivoActa(acta.titulo)}.pdf`, { type: 'application/pdf' })
   }
   const exportar = async (f: Fila, tipo: 'pdf' | 'docx') => {
     setOcupado(true)
     try {
       if (config.data == null) throw new Error('No se pudo consultar el membrete.')
-      const acta = await abrir(f.id)
-      const bytes = tipo === 'pdf' ? await crearPdfActa(acta.documento, acta.titulo, config.data) : await crearDocxActa(acta.documento, acta.titulo, config.data)
-      descargar(bytes, `${nombreArchivo(acta.titulo)}.${tipo}`, tipo === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+      await descargarActa(await abrirActa(f.id), config.data, tipo)
     } catch (e) { toast.error(mensaje(e)) } finally { setOcupado(false) }
   }
   const adjuntar = async (f: Fila, tipo: Adjunto['tipo']) => {
@@ -135,7 +123,7 @@ function ModuloActas({ usuario }: { usuario: string }) {
       {lista.loading || buscar !== busqueda ? <Spinner /> : !lista.error && lista.data && <Card>
         {!lista.data.filas.length ? <EmptyState title="Sin actas" text="No hay actas con esos criterios." /> : <ul class="divide-y divide-slate-100">
           {lista.data.filas.map((f) => <li key={f.id} class="flex items-center gap-3 py-3">
-            <div class="min-w-0 flex-1"><p class="break-words font-medium text-slate-900">{f.titulo}</p><p class="mt-1 text-xs text-slate-500">Última edición: {fecha(f.updated_at)} · Creación: {fecha(f.created_at)}</p>{f.eliminando && <p class="text-xs text-amber-700">Eliminación pendiente: reintentá desde el menú.</p>}</div>
+            <div class="min-w-0 flex-1"><p class="break-words font-medium text-slate-900">{f.titulo}</p><p class="mt-1 text-xs text-slate-500">Última edición: {fechaActa(f.updated_at)} · Creación: {fechaActa(f.created_at)}</p>{f.eliminando && <p class="text-xs text-amber-700">Eliminación pendiente: reintentá desde el menú.</p>}</div>
             <RowMenu flotante items={[
               { label: 'Editar', icon: 'edit', hidden: f.eliminando || ocupado, onClick: () => void editar(f.id) },
               { label: 'Descargar PDF', icon: 'download', hidden: f.eliminando || ocupado, onClick: () => void exportar(f, 'pdf') },
