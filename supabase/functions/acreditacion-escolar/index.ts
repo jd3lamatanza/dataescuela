@@ -19,7 +19,7 @@ Deno.serve(async (req) => {
     if (who.error || !who.data.user) return json({ error: 'Sesión inválida.' }, 401)
     const body = await req.json()
     if (typeof body.evento !== 'string' || !uuid.test(body.evento) || !Number.isSafeInteger(body.persona) || body.persona <= 0) return json({ error: 'Solicitud inválida.' }, 400)
-    const permiso = await user.rpc('acreditacion_escolar_puede_ver', { p_persona: body.persona, p_evento: body.evento })
+    const permiso = await user.rpc('acreditacion_constancia_puede_ver', { p_persona: body.persona, p_evento: body.evento })
     if (permiso.error) throw permiso.error
     if (permiso.data !== true) return json({ error: 'Sin permiso para acceder a esta constancia.' }, 403)
     const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })

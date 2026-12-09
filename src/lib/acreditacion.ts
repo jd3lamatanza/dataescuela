@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { descargar } from './download'
 import type { Escuela } from './escuelaEtiqueta'
 import type { DatosPersona, EscuelaCargoForm, Evento } from './acreditacionTipos'
 export type { DatosPersona, Evento, Persona, Progreso } from './acreditacionTipos'
@@ -7,6 +8,20 @@ export const escuelaCargoVacia = (): EscuelaCargoForm => ({ cargo: '', escuela: 
 export const personaVacia = (): DatosPersona => ({ nombre: '', dni: '', escuelas: [escuelaCargoVacia()], email: '' })
 export const linkEvento = (id: string) => `https://jd3lamatanza.github.io/dataescuela/#/registro-acreditacion?id=${encodeURIComponent(id)}`
 export const fechaEvento = (evento: Evento) => `${evento.fecha.split('-').reverse().join('/')} · ${evento.hora_inicio.slice(0, 5)} a ${evento.hora_fin.slice(0, 5)}`
+
+export async function descargarConstancia(evento: string, persona: number, dni: string) {
+  const r = await supabase.functions.invoke('acreditacion-escolar', { body: { persona, evento } })
+  if (r.error) {
+    let mensaje = r.error.message
+    if (r.error.context instanceof Response) {
+      const detalle = await r.error.context.json().catch(() => null)
+      if (typeof detalle?.error === 'string') mensaje = detalle.error
+    }
+    throw new Error(mensaje)
+  }
+  if (!(r.data instanceof Blob) || r.data.type !== 'application/pdf') throw new Error('El servicio no devolvió una constancia PDF.')
+  descargar(new Uint8Array(await r.data.arrayBuffer()), `constancia-${dni}.pdf`, 'application/pdf')
+}
 
 export async function invocarPublico(action: string, evento: string, form?: DatosPersona): Promise<{ evento?: Evento; escuelas?: Escuela[] }> {
   const respuesta = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/acreditacion-publica`, {

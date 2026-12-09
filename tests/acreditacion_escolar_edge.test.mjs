@@ -22,9 +22,9 @@ function servicio(permitido) {
     prepararConstancia: async () => { documentos++; return { contenido: new Uint8Array([37, 80, 68, 70]) } },
     Uint8Array, Request, Response, URL, console,
   })
-  const descargar = (authorization = 'Bearer ficticio') => handler(new Request('https://example.test', {
+  const descargar = (authorization = 'Bearer ficticio', body = { persona: 123, evento: 'fedcba98-1234-4abc-8123-123456789abc' }) => handler(new Request('https://example.test', {
     method: 'POST', headers: { authorization, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ persona: 123, evento: 'fedcba98-1234-4abc-8123-123456789abc' }),
+    body: JSON.stringify(body),
   }))
   return { descargar, llamadas, get documentos() { return documentos } }
 }
@@ -35,7 +35,7 @@ test('solo genera el PDF después de comprobar el acceso a la persona y evento',
   assert.equal(r.status, 200)
   assert.equal(r.headers.get('content-type'), 'application/pdf')
   assert.equal(Buffer.from(await r.arrayBuffer()).toString(), '%PDF')
-  assert.equal(s.llamadas[0].name, 'acreditacion_escolar_puede_ver')
+  assert.equal(s.llamadas[0].name, 'acreditacion_constancia_puede_ver')
   assert.equal(s.llamadas[0].args.p_persona, 123)
   assert.equal(s.documentos, 1)
 })
@@ -45,4 +45,12 @@ test('rechaza acceso ajeno o sin sesión antes de generar la constancia', async 
   assert.equal((await s.descargar()).status, 403)
   assert.equal((await s.descargar('')).status, 401)
   assert.equal(s.documentos, 0)
+})
+
+test('rechaza identificadores inválidos antes de consultar permisos o generar documentos', async () => {
+  const s = servicio(true)
+  assert.equal((await s.descargar('Bearer ficticio', { persona: 0, evento: 'fedcba98-1234-4abc-8123-123456789abc' })).status, 400)
+  assert.equal((await s.descargar('Bearer ficticio', { persona: 123, evento: 'invalido' })).status, 400)
+  assert.equal(s.documentos, 0)
+  assert.equal(s.llamadas.length, 0)
 })

@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync, useDebounced } from '../lib/hooks'
-import { descargar } from '../lib/download'
+import { descargarConstancia } from '../lib/acreditacion'
 import { Alert, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, PageHeader, Pager, Spinner, toast } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 
@@ -34,17 +34,7 @@ export function AcreditacionEscolar() {
   const bajar = async (registro: AcreditadoEscolar) => {
     setDescargando(registro.id)
     try {
-      const r = await supabase.functions.invoke('acreditacion-escolar', { body: { persona: registro.id, evento: registro.evento_id } })
-      if (r.error) {
-        let mensaje = r.error.message
-        if (r.error.context instanceof Response) {
-          const detalle = await r.error.context.json().catch(() => null)
-          if (typeof detalle?.error === 'string') mensaje = detalle.error
-        }
-        throw new Error(mensaje)
-      }
-      if (!(r.data instanceof Blob) || r.data.type !== 'application/pdf') throw new Error('El servicio no devolvió una constancia PDF.')
-      descargar(new Uint8Array(await r.data.arrayBuffer()), `constancia-${registro.dni}.pdf`, 'application/pdf')
+      await descargarConstancia(registro.evento_id, registro.id, registro.dni)
     } catch (e) { toast.error(e instanceof Error ? e.message : 'No se pudo descargar la constancia.') }
     finally { setDescargando(null) }
   }

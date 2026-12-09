@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync, useDebounced } from '../lib/hooks'
-import { cargarEscuelas, fechaEvento, linkEvento, personaVacia, registrarManual, type Evento, type Persona, type Progreso } from '../lib/acreditacion'
+import { cargarEscuelas, descargarConstancia, fechaEvento, linkEvento, personaVacia, registrarManual, type Evento, type Persona, type Progreso } from '../lib/acreditacion'
 import { escuelasYCargos, estadoConstancia, tablaAcreditados } from '../lib/acreditacionListado'
 import { buildListadoXlsx } from '../lib/escuelasListado'
 import { buildPdf } from '../lib/export'
@@ -246,6 +246,7 @@ const normalizarPersona = (p: PersonaConsulta): Persona => ({
 function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado = false, onEnvioBusy, onEnvioTerminado }: { evento: Evento; manual?: boolean; areal?: boolean; refreshKey?: number; envioOcupado?: boolean; onEnvioBusy?(busy: boolean): void; onEnvioTerminado?(): void }) {
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [abrir, setAbrir] = useState(false)
   const [exportando, setExportando] = useState(false)
+  const [descargandoId, setDescargandoId] = useState<number | null>(null)
   const [enviandoId, setEnviandoId] = useState<number | null>(null)
   const filtro = q.trim().replace(/[,()%*\\]/g, ' ').slice(0, 80)
   const query = useDebounced(filtro)
@@ -269,6 +270,12 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
     try { await enviarConstancia(evento.id, p.id); toast.ok('Constancia enviada') }
     catch (e) { toast.error(`No se pudo enviar la constancia: ${errorText(e)}`) }
     finally { reload(); onEnvioTerminado?.(); onEnvioBusy?.(false); setEnviandoId(null) }
+  }
+  const bajarConstancia = async (p: Persona) => {
+    setDescargandoId(p.id)
+    try { await descargarConstancia(evento.id, p.id, p.dni) }
+    catch (e) { toast.error(`No se pudo descargar la constancia: ${errorText(e)}`) }
+    finally { setDescargandoId(null) }
   }
   const exportar = async (tipo: 'xlsx' | 'pdf') => {
     setExportando(true)
@@ -298,6 +305,7 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
     <button type="button" class={BTN_SECONDARY} aria-label="Exportar acreditados a PDF" disabled={exportando || loading || !!error || query !== filtro || !data?.total} onClick={() => exportar('pdf')}><Icon name="download" />PDF</button>
     </div>
     <p class="mb-3 text-xs text-slate-500">{exportando ? 'Preparando exportación…' : 'Las exportaciones incluyen todos los resultados de la búsqueda, no solo esta página, con una fila por escuela.'}</p>
+    {!evento.firmas_configuradas && <div class="mb-3"><Alert tone="warning">Para descargar las constancias, primero deben configurarse las firmas del evento.</Alert></div>}
     {error && <Alert tone="error">{error}</Alert>}{loading && !data ? <Spinner /> : !data?.personas.length ? <EmptyState title="Sin acreditados" text={query ? 'No hay resultados para esta búsqueda.' : 'Todavía no hay personas acreditadas en este evento.'} /> : <div class="space-y-2">{data.personas.map((p) => { const estado = estadoConstancia(p)
       const vencido = p.envio_estado === 'enviando' && !!p.envio_iniciado_en && new Date(p.envio_iniciado_en).getTime() < Date.now() - 10 * 60 * 1000
       const disponible = !p.constancia_enviada_en && (p.envio_estado === 'pendiente' || p.envio_estado === 'incierto' || vencido)
@@ -305,7 +313,11 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
       return <article key={p.id} class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-2"><div class="flex min-w-0 gap-3"><span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700"><Icon name="users" /></span><div class="min-w-0"><h3 class="break-words font-semibold text-slate-900">{p.nombre}</h3><p class="text-sm text-slate-500">DNI {p.dni}</p></div></div><Badge tone={estado.tone}><Icon name={estado.icon} class="mr-1 size-4" />Constancia {estado.texto.toLowerCase()}</Badge></div>
       <div class="mt-3 grid gap-1.5 text-sm text-slate-600 sm:ml-13">{escuelasYCargos(p).map((e, i) => <p key={i} class="flex items-start gap-2"><Icon name="school" class="mt-0.5 size-4 shrink-0" /><span class="break-words">{e.escuela} · {e.cargo}</span></p>)}<p class="flex items-start gap-2"><Icon name="mail" class="mt-0.5 size-4 shrink-0" /><span class="break-all">{p.email}</span></p>{estado.detalle && <p class="flex items-start gap-2 text-xs"><Icon name={estado.icon} class="size-4 shrink-0" />{estado.detalle}</p>}</div>
-      {!areal && <div class="mt-3"><button type="button" class={BTN_SECONDARY} aria-label={`Enviar constancia de ${p.nombre}`} title={motivo || 'Enviar constancia por correo'} disabled={!!motivo || enviandoId !== null || envioOcupado || loading || !!error} onClick={() => enviarIndividual(p)}><Icon name="send" />{enviandoId === p.id ? 'Enviando…' : 'Enviar constancia'}</button>{motivo && <p class="mt-1 text-xs text-slate-500">{motivo}</p>}</div>}
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button type="button" class={BTN_SECONDARY} aria-label={`Descargar constancia de ${p.nombre}`} title={!evento.firmas_configuradas ? 'Configurá las firmas del evento.' : 'Descargar constancia PDF'} disabled={!evento.firmas_configuradas || descargandoId !== null} onClick={() => bajarConstancia(p)}><Icon name="download" />{descargandoId === p.id ? 'Descargando…' : 'Constancia PDF'}</button>
+        {!areal && <button type="button" class={BTN_SECONDARY} aria-label={`Enviar constancia de ${p.nombre}`} title={motivo || 'Enviar constancia por correo'} disabled={!!motivo || enviandoId !== null || envioOcupado || loading || !!error} onClick={() => enviarIndividual(p)}><Icon name="send" />{enviandoId === p.id ? 'Enviando…' : 'Enviar constancia'}</button>}
+      </div>
+      {!areal && motivo && <p class="mt-1 text-xs text-slate-500">{motivo}</p>}
     </article> })}</div>}
     <Pager page={page} total={data?.total ?? 0} onPage={setPage} />
     {abrir && <RegistroManual evento={evento.id} onClose={() => setAbrir(false)} onDone={() => { setAbrir(false); reload() }} />}
