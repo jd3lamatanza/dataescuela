@@ -78,7 +78,7 @@ function FormularioGemini({ inicial, configurada, onGuardado }: { inicial: strin
     <form onSubmit={guardar} class="space-y-4">
       {error && <Alert tone="error">{error}</Alert>}
       <Lbl label={configurada ? 'Reemplazar clave API' : 'Clave API'}><input class={FIELD} type="password" autoComplete="new-password" maxLength={512} value={clave} disabled={guardando} onInput={(e) => setClave(e.currentTarget.value)} /></Lbl>
-      <Lbl label="Personalización del prompt"><textarea class={FIELD} rows={6} maxLength={4000} value={prompt} disabled={guardando} onInput={(e) => setPrompt(e.currentTarget.value)} /></Lbl>
+      <Lbl label="Personalización del prompt"><textarea class={FIELD} rows={6} value={prompt} disabled={guardando} onInput={(e) => setPrompt(e.currentTarget.value)} /></Lbl>
       <p class="text-sm text-slate-500">Indicá el estilo o las pautas de redacción. Estas instrucciones se enviarán junto con el resumen que escriba el inspector.</p>
       <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar configuración'}</button></div>
     </form>

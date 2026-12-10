@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
-const errorGemini = 'Tokens Insuficientes, reintente más tarde'
 function servicio() {
   const estado = { role: 'areal', real: 'areal', active: true, auth: true, key: true, vaultError: false, prompt: 'Estilo formal', requests: [], respuesta: null }
   const user = {
@@ -61,7 +60,7 @@ test('exige sesión y rol areal activo, incluyendo simulación autorizada', asyn
 
 test('rechaza entrada inválida y configuración ausente antes de invocar Gemini', async () => {
   const s = servicio()
-  for (const resumen of ['', ' ', 'x'.repeat(10001), 'dato\u0000inválido']) assert.equal((await s.llamar({ resumen })).status, 400)
+  for (const resumen of ['', ' ', 'dato\u0000inválido']) assert.equal((await s.llamar({ resumen })).status, 400)
   s.estado.key = false
   const r = await s.llamar({ resumen: 'Tema' })
   assert.equal(r.status, 503)
@@ -78,17 +77,31 @@ test('no intenta conectarse a Gemini si falla la lectura segura de la clave', as
   assert.equal(s.estado.requests.length, 0)
 })
 
-test('errores y respuestas incompletas de Gemini usan el mensaje solicitado', async () => {
-  for (const respuesta of [
-    new Response('quota', { status: 429 }), new Response('server', { status: 500 }), new Error('red'),
-    Response.json({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'Truncado' }] } }] }),
-    Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [null] } }] }),
-    Response.json({ candidates: [] }), new Response('inválido'),
+test('admite resúmenes y respuestas más extensos que los límites anteriores', async () => {
+  const s = servicio()
+  s.estado.respuesta = Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'a'.repeat(200001) }] } }] })
+  const r = await s.llamar({ resumen: 'x'.repeat(50001) })
+  assert.equal(r.status, 200)
+  assert.equal((await r.json()).texto.length, 200001)
+  assert.equal(JSON.parse(s.estado.requests[0].opts.body).contents[0].parts[0].text.length, 50001)
+  assert.equal('generationConfig' in JSON.parse(s.estado.requests[0].opts.body), false)
+})
+
+test('distingue cuota, indisponibilidad, configuración y respuestas incompletas', async () => {
+  for (const [respuesta, status, mensaje] of [
+    [new Response('quota', { status: 429 }), 429, /cuota/],
+    [new Response('server', { status: 503 }), 503, /no está disponible/],
+    [new Response('key', { status: 403 }), 503, /clave/],
+    [new Error('red'), 503, /conectar/],
+    [Response.json({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'Truncado' }] } }] }), 503, /límite de salida/],
+    [Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [null] } }] }), 503, /vacía, bloqueada o incompleta/],
+    [Response.json({ candidates: [] }), 503, /vacía, bloqueada o incompleta/],
+    [new Response('inválido'), 503, /respuesta inválida/],
   ]) {
     const s = servicio()
     s.estado.respuesta = respuesta
     const r = await s.llamar({ resumen: 'Tema' })
-    assert.equal(r.status, 503)
-    assert.equal((await r.json()).error, errorGemini)
+    assert.equal(r.status, status)
+    assert.match((await r.json()).error, mensaje)
   }
 })

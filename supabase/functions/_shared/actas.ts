@@ -23,18 +23,14 @@ export function validarTitulo(valor: unknown): string {
 }
 
 export function validarCuerpo(valor: unknown): ParrafoActa[] {
-  if (!Array.isArray(valor) || valor.length < 1 || valor.length > 2000) throw new Error('El cuerpo del acta no es válido.')
-  let caracteres = 0, cantidad = 0
+  if (!Array.isArray(valor) || valor.length < 1) throw new Error('El cuerpo del acta no es válido.')
   const cuerpo = valor.map((parrafo): ParrafoActa => {
-    if (!registro(parrafo) || !Array.isArray(parrafo.fragmentos) || parrafo.fragmentos.length > 500) throw new Error('El cuerpo del acta no es válido.')
+    if (!registro(parrafo) || !Array.isArray(parrafo.fragmentos)) throw new Error('El cuerpo del acta no es válido.')
     return { fragmentos: parrafo.fragmentos.map((fragmento: unknown): FragmentoActa => {
       if (!registro(fragmento) || typeof fragmento.texto !== 'string' || controles.test(fragmento.texto)
         || ['negrita', 'cursiva', 'subrayado'].some((k) => fragmento[k] !== undefined && typeof fragmento[k] !== 'boolean')) {
         throw new Error('El cuerpo del acta no es válido.')
       }
-      caracteres += fragmento.texto.length
-      cantidad++
-      if (caracteres > 200000 || cantidad > 10000) throw new Error('El cuerpo del acta supera el tamaño permitido.')
       return {
         texto: fragmento.texto,
         ...(fragmento.negrita ? { negrita: true } : {}),

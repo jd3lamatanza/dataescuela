@@ -3,7 +3,6 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 const ORIGIN = (() => { try { return new URL(Deno.env.get('APP_PUBLIC_URL') ?? '').origin } catch { return '' } })()
 const CORS = { 'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'private, no-store', Vary: 'Origin' }
 const json = (body: object, status = 200) => Response.json(body, { status, headers: CORS })
-const ERROR_GEMINI = 'Tokens Insuficientes, reintente más tarde'
 class HttpError extends Error { constructor(public status: number, message: string) { super(message) } }
 
 Deno.serve(async (req) => {
@@ -22,12 +21,11 @@ Deno.serve(async (req) => {
     if (perfil.data?.role !== 'areal' || !perfil.data?.active || !['areal', 'distrital'].includes(real.data)) throw new HttpError(403, 'Sin permiso para redactar actas.')
 
     const texto = await req.text()
-    if (new TextEncoder().encode(texto).length > 50000) throw new HttpError(413, 'El resumen supera el tamaño permitido.')
     let body: unknown
     try { body = JSON.parse(texto) } catch { throw new HttpError(400, 'Solicitud inválida.') }
     if (!body || typeof body !== 'object' || Array.isArray(body) || !('resumen' in body)
-      || typeof body.resumen !== 'string' || !body.resumen.trim() || body.resumen.length > 10000
-      || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body.resumen)) throw new HttpError(400, 'Ingresá un resumen válido de hasta 10000 caracteres.')
+      || typeof body.resumen !== 'string' || !body.resumen.trim()
+      || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body.resumen)) throw new HttpError(400, 'Ingresá un resumen válido.')
     const config = await user.from('actas_configuracion').select('gemini_prompt').eq('id', true).maybeSingle()
     if (config.error) throw new HttpError(503, 'No se pudo consultar la personalización.')
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -48,27 +46,34 @@ Deno.serve(async (req) => {
       })
     } catch {
       console.error('gemini-actas: no se pudo conectar con Gemini')
-      throw new HttpError(503, ERROR_GEMINI)
+      throw new HttpError(503, 'No se pudo conectar con Gemini. Intentá nuevamente.')
     }
     if (!respuesta.ok) {
       console.error('gemini-actas: Gemini respondió', respuesta.status)
-      throw new HttpError(503, ERROR_GEMINI)
+      if (respuesta.status === 429) throw new HttpError(429, 'Gemini indicó que se alcanzó un límite de cuota. Revisá la cuota del proyecto o intentá más tarde.')
+      if (respuesta.status === 400 || respuesta.status === 401 || respuesta.status === 403) throw new HttpError(503, 'Gemini rechazó la solicitud. Revisá la clave y la configuración del proyecto.')
+      if (respuesta.status === 404) throw new HttpError(503, 'El modelo Gemini configurado no está disponible.')
+      throw new HttpError(503, 'Gemini no está disponible en este momento. Intentá nuevamente más tarde.')
     }
     let resultado: unknown
     try { resultado = await respuesta.json() } catch {
       console.error('gemini-actas: respuesta JSON inválida')
-      throw new HttpError(503, ERROR_GEMINI)
+      throw new HttpError(503, 'Gemini devolvió una respuesta inválida. Intentá nuevamente.')
     }
     const candidate = (resultado as { candidates?: { finishReason?: string; content?: { parts?: { text?: unknown }[] } }[] } | null)?.candidates?.[0]
     const partes = candidate?.content?.parts
+    if (candidate?.finishReason === 'MAX_TOKENS') {
+      console.error('gemini-actas: Gemini interrumpió la respuesta por su límite de salida')
+      throw new HttpError(503, 'Gemini interrumpió la respuesta por su límite de salida. Intentá con un resumen más breve.')
+    }
     if (candidate?.finishReason !== 'STOP' || !Array.isArray(partes) || !partes.length || partes.some((p) => !p || typeof p.text !== 'string')) {
       console.error('gemini-actas: respuesta vacía, bloqueada o incompleta')
-      throw new HttpError(503, ERROR_GEMINI)
+      throw new HttpError(503, 'Gemini devolvió una respuesta vacía, bloqueada o incompleta.')
     }
     const generado = partes.map((p) => p.text).join('').trim()
-    if (!generado || generado.length > 200000 || generado.split(/\r\n?|\n/).length > 2000 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(generado)) {
+    if (!generado || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(generado)) {
       console.error('gemini-actas: contenido inválido')
-      throw new HttpError(503, ERROR_GEMINI)
+      throw new HttpError(503, 'Gemini devolvió contenido inválido.')
     }
     return json({ texto: generado })
   } catch (e) {

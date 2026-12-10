@@ -133,7 +133,7 @@ export function EditorActa({ abierta, preparacion, membrete, onGuardado, onDirty
     {asistente && <Modal title="Asistente de redacción" onClose={busy ? () => {} : () => setAsistente(false)}>
       <p class="mb-3 text-sm text-slate-600">Resumí los puntos esenciales. El resumen y las pautas distritales se enviarán a Google Gemini. No incluyas información confidencial ni datos sensibles.</p>
       {errorAsistente && <div class="mb-3"><Alert tone="error">{errorAsistente}</Alert></div>}
-      <Lbl label="Puntos esenciales del acta"><textarea class={FIELD} rows={7} maxLength={10000} value={resumen} disabled={busy} onInput={(e) => setResumen(e.currentTarget.value)} /></Lbl>
+      <Lbl label="Puntos esenciales del acta"><textarea class={FIELD} rows={7} value={resumen} disabled={busy} onInput={(e) => setResumen(e.currentTarget.value)} /></Lbl>
       <p class="mt-2 text-sm text-slate-500">Revisá la redacción antes de guardar el acta.</p>
       <div class="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" class={BTN_SECONDARY} disabled={busy} onClick={() => setAsistente(false)}>Cancelar</button>

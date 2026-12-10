@@ -60,8 +60,8 @@ async function verificarArchivo(token: string, archivo: string, carpeta: string,
   if (!r.ok) throw new Error('No se pudo verificar el acta en Drive.')
   const data = await r.json()
   if (data.trashed || data.mimeType !== 'application/json' || !data.parents?.includes(carpeta) || data.appProperties?.dataescuela_acta !== id
-    || !Number.isSafeInteger(Number(data.size)) || Number(data.size) < 1 || Number(data.size) > 4 * 1024 * 1024) {
-    throw new Error('El archivo del acta fue modificado, movido o supera el tamaño permitido.')
+    || !Number.isSafeInteger(Number(data.size)) || Number(data.size) < 1) {
+    throw new Error('El archivo del acta fue modificado o movido.')
   }
   return true
 }
@@ -71,7 +71,6 @@ async function leerArchivo(token: string, archivo: string, carpeta: string, id: 
   const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(archivo)}?alt=media&supportsAllDrives=true`, { headers: headers(token) })
   if (!r.ok) throw new Error('No se pudo leer el acta en Drive.')
   const texto = await r.text()
-  if (new TextEncoder().encode(texto).length > 4 * 1024 * 1024) throw new Error('El acta supera el tamaño permitido.')
   let valor: unknown
   try { valor = JSON.parse(texto) } catch { throw new Error('El archivo del acta no contiene un documento válido.') }
   const documento = validarDocumento(valor, id)
@@ -135,7 +134,6 @@ Deno.serve(async (req) => {
     const distrital = perfil.data?.role === 'distrital' && real.data === 'distrital'
     if ((!areal && !distrital) || !uuid(usuario)) throw new HttpError(403, 'Sin permiso para acceder a las actas.')
     const texto = await req.text()
-    if (new TextEncoder().encode(texto).length > 2 * 1024 * 1024) throw new HttpError(413, 'La solicitud supera el tamaño permitido.')
     let body: Record<string, unknown>
     try { body = JSON.parse(texto) } catch { throw new HttpError(400, 'Solicitud inválida.') }
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Solicitud inválida.')

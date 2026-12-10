@@ -1,4 +1,4 @@
--- Ejecutar después de 0128 dentro de una transacción que se revierte.
+-- Ejecutar después de 0129 dentro de una transacción que se revierte.
 create temporary table gemini_actas_test (areal uuid, escolar uuid, distrital uuid, limitado uuid);
 grant select on gemini_actas_test to authenticated;
 do $$
@@ -61,9 +61,8 @@ begin
   update public.actas_configuracion set gemini_prompt = 'No permitido' where id;
   if found then raise exception 'El distrital sin permiso avanzado puede modificar las pautas'; end if;
   perform set_config('request.jwt.claim.sub', t.distrital::text, true);
-  begin update public.actas_configuracion set gemini_prompt = repeat('x', 4001) where id;
-  exception when check_violation then bloqueado := true; end;
-  if not bloqueado then raise exception 'Se aceptó una personalización demasiado extensa'; end if;
+  perform public.gemini_config_guardar(repeat('x', 4001), null);
+  if length(public.gemini_config_obtener()->>'prompt') <> 4001 then raise exception 'No se guardó la personalización extensa'; end if;
 end $$;
 reset role;
 set local role service_role;
