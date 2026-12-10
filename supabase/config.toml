@@ -45,3 +45,6 @@ verify_jwt = false
 
 [functions.incompatibilidad-drive]
 verify_jwt = false
+
+[functions.gemini-actas]
+verify_jwt = false

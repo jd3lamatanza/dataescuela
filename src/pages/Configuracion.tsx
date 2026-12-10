@@ -14,6 +14,7 @@ interface DatosEmail {
 const TABS: TabItem[] = [
   { id: 'email', label: 'Email', icon: 'settings', color: 'sky' },
   { id: 'actas', label: 'Membrete de actas', icon: 'book', color: 'violet' },
+  { id: 'gemini', label: 'API Gemini', icon: 'star', color: 'emerald' },
 ]
 
 async function cargar() {
@@ -31,8 +32,51 @@ export function Configuracion() {
     {tab === 'email' ? <>
       {error && <Alert tone="error">{error}</Alert>}
       {loading && !data ? <Spinner /> : data && <Formulario key={JSON.stringify(data.valor)} inicial={data.valor} onGuardado={reload} />}
-    </> : <Membrete />}
+    </> : tab === 'actas' ? <Membrete /> : <Gemini />}
   </>
+}
+
+function Gemini() {
+  const { data, error, loading, reload } = useAsync(async () => {
+    const r = await supabase.rpc('gemini_config_obtener')
+    if (r.error) throw r.error
+    if (typeof r.data?.prompt !== 'string' || typeof r.data?.clave_configurada !== 'boolean') throw new Error('Respuesta inválida al consultar la configuración.')
+    return { prompt: r.data.prompt as string, configurada: r.data.clave_configurada as boolean }
+  }, [])
+  if (error) return <Alert tone="error">{error}</Alert>
+  if (loading || !data) return <Spinner />
+  return <FormularioGemini key={`${data.prompt}:${data.configurada}`} inicial={data.prompt} configurada={data.configurada} onGuardado={reload} />
+}
+
+function FormularioGemini({ inicial, configurada, onGuardado }: { inicial: string; configurada: boolean; onGuardado(): void }) {
+  const [prompt, setPrompt] = useState(inicial)
+  const [clave, setClave] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const guardar = async (e: Event) => {
+    e.preventDefault(); setError(''); setGuardando(true)
+    try {
+      const { error: err } = await supabase.rpc('gemini_config_guardar', { p_prompt: prompt.trim(), p_clave: clave.trim() || null })
+      if (err) throw err
+      setClave('')
+      toast.ok('Configuración de Gemini guardada')
+      onGuardado()
+    } catch { setError('No se pudo guardar la configuración de Gemini. Verificá la clave e intentá nuevamente.') }
+    finally { setGuardando(false) }
+  }
+  return <Card title="API Gemini" class="max-w-3xl">
+    <div class="mb-4 space-y-2 text-sm text-slate-600">
+      <p>Modelo: <strong>gemini-flash-latest</strong>. El asistente utiliza la API de Google Gemini para redactar el cuerpo de las actas.</p>
+      <p>{configurada ? 'Hay una clave configurada. Dejá el campo vacío para conservarla.' : 'Todavía no hay una clave configurada.'} La clave se guarda cifrada y no se vuelve a mostrar.</p>
+    </div>
+    <form onSubmit={guardar} class="space-y-4">
+      {error && <Alert tone="error">{error}</Alert>}
+      <Lbl label={configurada ? 'Reemplazar clave API' : 'Clave API'}><input class={FIELD} type="password" autoComplete="new-password" maxLength={512} value={clave} disabled={guardando} onInput={(e) => setClave(e.currentTarget.value)} /></Lbl>
+      <Lbl label="Personalización del prompt"><textarea class={FIELD} rows={6} maxLength={4000} value={prompt} disabled={guardando} onInput={(e) => setPrompt(e.currentTarget.value)} /></Lbl>
+      <p class="text-sm text-slate-500">Indicá el estilo o las pautas de redacción. Estas instrucciones se enviarán junto con el resumen que escriba el inspector.</p>
+      <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar configuración'}</button></div>
+    </form>
+  </Card>
 }
 
 function Membrete() {

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { validarCuerpo, validarTitulo, type FirmaActa, type FragmentoActa, type ParrafoActa } from '../../supabase/functions/_shared/actas'
 import type { ActaAbierta } from '../lib/actas'
 import { llamarDrive } from '../lib/drive'
-import { Alert, BTN_PRIMARY, BTN_SECONDARY, FIELD, Lbl, toast } from '../ui/kit'
+import { redactarConGemini } from '../lib/geminiActas'
+import { Alert, BTN_PRIMARY, BTN_SECONDARY, FIELD, Lbl, Modal, confirmar, toast } from '../ui/kit'
+import { Icon } from '../ui/Icon'
 
 export type PreparacionActa = { encabezado: string; cierre: string; firma: FirmaActa; version: string; firma_id: number }
 
@@ -56,9 +58,37 @@ export function EditorActa({ abierta, preparacion, membrete, onGuardado, onDirty
   const [titulo, setTitulo] = useState(abierta?.titulo ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [asistente, setAsistente] = useState(false)
+  const [resumen, setResumen] = useState('')
+  const [errorAsistente, setErrorAsistente] = useState('')
+  const peticion = useRef<AbortController | null>(null)
   const fijo = abierta?.documento ?? preparacion
   useEffect(() => { if (editor.current) mostrar(editor.current, abierta?.documento.cuerpo ?? [{ fragmentos: [] }]) }, [])
+  useEffect(() => () => peticion.current?.abort(), [])
   if (!fijo) return <Alert tone="error">No se pudo cargar la plantilla.</Alert>
+  const generar = async () => {
+    setErrorAsistente('')
+    if (!resumen.trim()) { setErrorAsistente('Escribí los puntos esenciales del acta.'); return }
+    if (!editor.current) { setErrorAsistente('No se pudo acceder al editor.'); return }
+    if (editor.current.innerText.trim() && !(await confirmar('Reemplazar el cuerpo', {
+      text: 'El texto actual del cuerpo se reemplazará por la redacción del asistente.', ok: 'Continuar',
+    }))) return
+    const controller = new AbortController()
+    peticion.current = controller
+    setBusy(true)
+    try {
+      const texto = await redactarConGemini(resumen, controller.signal)
+      if (controller.signal.aborted) return
+      const cuerpo = validarCuerpo(texto.replace(/\r\n?/g, '\n').split('\n').map((linea) => ({ fragmentos: linea ? [{ texto: linea }] : [] })))
+      if (!editor.current) throw new Error('No se pudo acceder al editor.')
+      mostrar(editor.current, cuerpo)
+      onDirty(true); setAsistente(false); setResumen('')
+    } catch (e) {
+      if (!controller.signal.aborted) setErrorAsistente(e instanceof Error ? e.message : 'No se pudo redactar el acta.')
+    } finally {
+      if (!controller.signal.aborted) { setBusy(false); peticion.current = null }
+    }
+  }
   const guardar = async (e: Event) => {
     e.preventDefault(); setError('')
     try {
@@ -85,6 +115,7 @@ export function EditorActa({ abierta, preparacion, membrete, onGuardado, onDirty
         {([['bold', 'Negrita', 'N'], ['italic', 'Cursiva', 'C'], ['underline', 'Subrayado', 'S']] as const).map(([cmd, label, letra]) =>
           <button type="button" class={`${BTN_SECONDARY} min-w-11 ${cmd === 'bold' ? 'font-bold' : cmd === 'italic' ? 'italic' : 'underline'}`}
             aria-label={label} disabled={busy} onMouseDown={(e) => e.preventDefault()} onClick={() => { editor.current?.focus(); document.execCommand(cmd); onDirty(true) }}>{letra}</button>)}
+        <button type="button" class={BTN_SECONDARY} disabled={busy} onClick={() => { setErrorAsistente(''); setAsistente(true) }}><Icon name="star" />Asistente</button>
       </div>
       <div class="space-y-5 p-5 text-sm leading-7 text-slate-800 sm:p-10">
         {membrete.trim() && <div class="whitespace-pre-wrap text-center font-semibold">{membrete}</div>}
@@ -99,5 +130,15 @@ export function EditorActa({ abierta, preparacion, membrete, onGuardado, onDirty
       </div>
     </div>
     <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={busy}>{busy ? 'Guardando…' : 'Guardar acta'}</button></div>
+    {asistente && <Modal title="Asistente de redacción" onClose={busy ? () => {} : () => setAsistente(false)}>
+      <p class="mb-3 text-sm text-slate-600">Resumí los puntos esenciales. El resumen y las pautas distritales se enviarán a Google Gemini. No incluyas información confidencial ni datos sensibles.</p>
+      {errorAsistente && <div class="mb-3"><Alert tone="error">{errorAsistente}</Alert></div>}
+      <Lbl label="Puntos esenciales del acta"><textarea class={FIELD} rows={7} maxLength={10000} value={resumen} disabled={busy} onInput={(e) => setResumen(e.currentTarget.value)} /></Lbl>
+      <p class="mt-2 text-sm text-slate-500">Revisá la redacción antes de guardar el acta.</p>
+      <div class="mt-4 flex flex-wrap justify-end gap-2">
+        <button type="button" class={BTN_SECONDARY} disabled={busy} onClick={() => setAsistente(false)}>Cancelar</button>
+        <button type="button" class={BTN_PRIMARY} disabled={busy} onClick={() => void generar()}><Icon name="star" />{busy ? 'Redactando…' : 'Redactar acta'}</button>
+      </div>
+    </Modal>}
   </form>
 }
