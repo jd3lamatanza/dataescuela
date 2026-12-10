@@ -61,7 +61,13 @@ function FormularioGemini({ inicial, configurada, onGuardado }: { inicial: strin
       setClave('')
       toast.ok('Configuración de Gemini guardada')
       onGuardado()
-    } catch { setError('No se pudo guardar la configuración de Gemini. Verificá la clave e intentá nuevamente.') }
+    } catch (err) {
+      if (err && typeof err === 'object' && 'message' in err && err.message === 'Clave de API inválida') {
+        setError('La clave tiene un formato inválido. Pegá únicamente la clave, sin espacios ni comillas.')
+      } else {
+        setError('No se pudo guardar la configuración de Gemini. Intentá nuevamente.')
+      }
+    }
     finally { setGuardando(false) }
   }
   return <Card title="API Gemini" class="max-w-3xl">

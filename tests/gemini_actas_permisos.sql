@@ -1,4 +1,4 @@
--- Ejecutar después de 0127 dentro de una transacción que se revierte.
+-- Ejecutar después de 0128 dentro de una transacción que se revierte.
 create temporary table gemini_actas_test (areal uuid, escolar uuid, distrital uuid, limitado uuid);
 grant select on gemini_actas_test to authenticated;
 do $$
@@ -23,13 +23,16 @@ declare t record; bloqueado boolean := false;
 begin
   select * into t from gemini_actas_test;
   perform set_config('request.jwt.claim.sub', t.distrital::text, true);
-  perform public.gemini_config_guardar('Pautas nuevas', 'clave_ficticia_primera');
+  perform public.gemini_config_guardar('Pautas nuevas', 'clave.ficticia_primera');
   if public.gemini_config_obtener()->>'clave_configurada' <> 'true'
     or public.gemini_config_obtener()->>'prompt' <> 'Pautas nuevas'
-    or public.gemini_config_obtener()::text like '%clave_ficticia_primera%' then raise exception 'Estado de clave incorrecto'; end if;
+    or public.gemini_config_obtener()::text like '%clave.ficticia_primera%' then raise exception 'Estado de clave incorrecto'; end if;
   perform public.gemini_config_guardar('Pautas finales', null);
   if public.gemini_config_obtener()->>'clave_configurada' <> 'true' then raise exception 'No se conservó la clave'; end if;
   perform public.gemini_config_guardar('Pautas nuevas', 'clave_ficticia_segunda');
+  bloqueado := false;
+  begin perform public.gemini_config_guardar('Pautas nuevas', 'clave ficticia inválida'); exception when raise_exception then bloqueado := true; end;
+  if not bloqueado then raise exception 'Se aceptó una clave con caracteres inválidos'; end if;
   if (select membrete from public.actas_configuracion where id) <> 'Membrete previo' then raise exception 'Se modificó el membrete'; end if;
   perform public.simular_iniciar(t.areal);
   bloqueado := false;
