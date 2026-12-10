@@ -3,7 +3,7 @@ import type { PDFDocumentProxy, PageViewport } from 'pdfjs-dist'
 import { aplicarAnotaciones, type Anotacion } from '../../lib/pdfEditor'
 import { abrirPdf, renderizar, textosDePagina, type TextoPdf } from '../../lib/pdfRender'
 import { descargar } from '../../lib/download'
-import { Alert, Card, FIELD, Lbl } from '../../ui/kit'
+import { Alert, Card, FIELD, Lbl, Modal } from '../../ui/kit'
 import { Barra, BotonArchivo, BtnIcono, leerArchivos, Separador, sinExtension, type ArchivoPdf } from './comun'
 
 type Modo = 'texto' | 'editar' | 'imagen'
@@ -131,11 +131,11 @@ export function EditorPdf() {
           </div>}
         </div>
       </div>
-      {pendiente && <div class="space-y-3 rounded-lg border border-sky-200 bg-sky-50/50 p-3">
-        <Lbl label={pendiente.cubrir ? 'Nuevo texto (vacío = borrar el original)' : 'Texto'}><textarea class={FIELD} rows={3} value={pendiente.texto} onInput={(e) => setPendiente({ ...pendiente, texto: e.currentTarget.value })} /></Lbl>
+      {pendiente && <Modal title={pendiente.cubrir ? 'Editar texto' : 'Agregar texto'} onClose={() => setPendiente(null)}><div class="space-y-3">
+        <Lbl label={pendiente.cubrir ? 'Nuevo texto (vacío = borrar el original)' : 'Texto'}><textarea class={FIELD} rows={3} autoFocus value={pendiente.texto} onInput={(e) => setPendiente({ ...pendiente, texto: e.currentTarget.value })} /></Lbl>
         <Lbl label="Tamaño (pt)"><input class={FIELD} type="number" min={4} max={120} step={0.5} value={pendiente.tamano} onInput={(e) => setPendiente({ ...pendiente, tamano: Math.min(120, Math.max(4, Number(e.currentTarget.value) || 12)) })} /></Lbl>
         <Barra label="Confirmar texto" class="w-fit"><BtnIcono variante="primario" icon="check" label="Aplicar" onClick={aceptar} /><BtnIcono icon="x" label="Cancelar" onClick={() => setPendiente(null)} /></Barra>
-      </div>}
+      </div></Modal>}
       {items.length > 0 && <div class="space-y-2">
         <h3 class="text-sm font-semibold text-slate-700">Cambios ({items.length})</h3>
         <ul class="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm">

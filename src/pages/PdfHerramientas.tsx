@@ -3,7 +3,7 @@ import { zipSync } from 'fflate'
 import { dividir, desdeImagenes, optimizar, unir } from '../lib/pdfEditor'
 import { abrirPdf, comprimirPdf } from '../lib/pdfRender'
 import { descargar } from '../lib/download'
-import { Alert, Card, FIELD, Lbl, PageHeader, TabBar, type TabItem } from '../ui/kit'
+import { Alert, Card, FIELD, Lbl, Modal, PageHeader, TabBar, type TabItem } from '../ui/kit'
 import { Barra, BtnIcono, formatoBytes, leerArchivos, SelectorPdf, sinExtension, type ArchivoPdf } from './pdf/comun'
 import { EditorPdf } from './pdf/EditorPdf'
 
@@ -65,21 +65,25 @@ function Unir() {
 function Dividir() {
   const [archivo, setArchivo] = useState<ArchivoPdf | null>(null)
   const [rangos, setRangos] = useState('')
+  const [abierto, setAbierto] = useState(false)
   const { error, setError, busy, correr } = useAccion()
   return <Card><div class="space-y-4 p-4">
     {error && <Alert tone="error">{error}</Alert>}
     <SelectorPdf disabled={busy} nombre={archivo?.nombre} onFiles={(f) => correr(async () => { setArchivo((await leerArchivos(f))[0]); setRangos('') })} />
     {archivo && <>
       <p class="text-sm text-slate-600">{archivo.nombre}: {archivo.paginas} páginas.</p>
-      <Lbl label="Páginas a conservar"><input class={FIELD} value={rangos} placeholder="Ej.: 1-3, 5" disabled={busy} onInput={(e) => setRangos(e.currentTarget.value)} /></Lbl>
-      <p class="text-sm text-slate-500">Separá páginas o rangos con comas; el orden indicado se respeta (por ejemplo «3,1,2» reordena). Usá «;» para generar varios archivos (por ejemplo «1-2; 3-5» da dos PDF, descargados en un ZIP). Si lo dejás vacío, se genera un PDF por página.</p>
-      <Barra label="Acciones" class="justify-end"><BtnIcono variante="primario" icon="split" label={busy ? 'Procesando…' : 'Dividir y descargar'} disabled={busy} onClick={() => void correr(async () => {
-        const partes = await dividir(archivo.bytes, rangos, archivo.paginas)
-        const base = sinExtension(archivo.nombre)
-        if (partes.length === 1) return descargar(partes[0].bytes, `${base}-${partes[0].nombre}.pdf`, PDF)
-        const zip = zipSync(Object.fromEntries(partes.map((p, i) => [`${base}-${i + 1}-p${p.nombre.replace(/[^0-9,-]/g, '_')}.pdf`, p.bytes])), { level: 0 })
-        descargar(zip, `${base}-dividido.zip`, 'application/zip')
-      })} /></Barra>
+      <Barra label="Acciones" class="justify-end"><BtnIcono variante="primario" icon="split" label="Dividir…" disabled={busy} onClick={() => setAbierto(true)} /></Barra>
+      {abierto && <Modal title="Dividir PDF" onClose={() => setAbierto(false)}><div class="space-y-3">
+        <Lbl label="Páginas a conservar"><input class={FIELD} value={rangos} placeholder="Ej.: 1-3, 5" autoFocus onInput={(e) => setRangos(e.currentTarget.value)} /></Lbl>
+        <p class="text-sm text-slate-500">Separá páginas o rangos con comas; el orden indicado se respeta (por ejemplo «3,1,2» reordena). Usá «;» para generar varios archivos (por ejemplo «1-2; 3-5» da dos PDF, descargados en un ZIP). Si lo dejás vacío, se genera un PDF por página.</p>
+        <Barra label="Confirmar" class="w-fit"><BtnIcono variante="primario" icon="split" label="Dividir y descargar" onClick={() => { setAbierto(false); void correr(async () => {
+          const partes = await dividir(archivo.bytes, rangos, archivo.paginas)
+          const base = sinExtension(archivo.nombre)
+          if (partes.length === 1) return descargar(partes[0].bytes, `${base}-${partes[0].nombre}.pdf`, PDF)
+          const zip = zipSync(Object.fromEntries(partes.map((p, i) => [`${base}-${i + 1}-p${p.nombre.replace(/[^0-9,-]/g, '_')}.pdf`, p.bytes])), { level: 0 })
+          descargar(zip, `${base}-dividido.zip`, 'application/zip')
+        }) }} /><BtnIcono icon="x" label="Cancelar" onClick={() => setAbierto(false)} /></Barra>
+      </div></Modal>}
     </>}
   </div></Card>
 }
@@ -95,6 +99,7 @@ function Comprimir() {
   const [archivo, setArchivo] = useState<ArchivoPdf | null>(null)
   const [nivel, setNivel] = useState<keyof typeof NIVELES>('media')
   const [avance, setAvance] = useState(0)
+  const [abierto, setAbierto] = useState(false)
   const [resultado, setResultado] = useState<Uint8Array | null>(null)
   const { error, busy, correr } = useAccion()
   const n = NIVELES[nivel]
@@ -103,15 +108,19 @@ function Comprimir() {
     <SelectorPdf disabled={busy} nombre={archivo?.nombre} onFiles={(f) => correr(async () => { setArchivo((await leerArchivos(f))[0]); setResultado(null) })} />
     {archivo && <>
       <p class="text-sm text-slate-600">{archivo.nombre}: {archivo.paginas} páginas, {formatoBytes(archivo.bytes.length)}.</p>
-      <Lbl label="Nivel de compresión"><select class={FIELD} value={nivel} disabled={busy} onChange={(e) => { setNivel(e.currentTarget.value as keyof typeof NIVELES); setResultado(null) }}>
-        {Object.entries(NIVELES).map(([id, v]) => <option key={id} value={id}>{v.label}</option>)}
-      </select></Lbl>
-      <Barra label="Acciones" class="justify-end"><BtnIcono variante="primario" icon="compress" disabled={busy} onClick={() => void correr(async () => {
-        setResultado(null); setAvance(0)
-        if (!('escala' in n)) return setResultado(await optimizar(archivo.bytes))
-        const doc = await abrirPdf(archivo.bytes)
-        try { setResultado(await desdeImagenes(await comprimirPdf(doc, n.escala, n.calidad, setAvance))) } finally { void doc.destroy() }
-      })} label={busy ? ('escala' in n ? `Comprimiendo… ${avance}/${archivo.paginas}` : 'Optimizando…') : 'Comprimir'} /></Barra>
+      <Barra label="Acciones" class="justify-end"><BtnIcono variante="primario" icon="compress" disabled={busy} onClick={() => setAbierto(true)}
+        label={busy ? ('escala' in n ? `Comprimiendo… ${avance}/${archivo.paginas}` : 'Optimizando…') : 'Comprimir…'} /></Barra>
+      {abierto && <Modal title="Comprimir PDF" onClose={() => setAbierto(false)}><div class="space-y-3">
+        <Lbl label="Nivel de compresión"><select class={FIELD} value={nivel} onChange={(e) => { setNivel(e.currentTarget.value as keyof typeof NIVELES); setResultado(null) }}>
+          {Object.entries(NIVELES).map(([id, v]) => <option key={id} value={id}>{v.label}</option>)}
+        </select></Lbl>
+        <Barra label="Confirmar" class="w-fit"><BtnIcono variante="primario" icon="compress" label="Comprimir" onClick={() => { setAbierto(false); void correr(async () => {
+          setResultado(null); setAvance(0)
+          if (!('escala' in n)) return setResultado(await optimizar(archivo.bytes))
+          const doc = await abrirPdf(archivo.bytes)
+          try { setResultado(await desdeImagenes(await comprimirPdf(doc, n.escala, n.calidad, setAvance))) } finally { void doc.destroy() }
+        }) }} /><BtnIcono icon="x" label="Cancelar" onClick={() => setAbierto(false)} /></Barra>
+      </div></Modal>}
       {resultado && <div class="space-y-3">
         {resultado.length >= archivo.bytes.length
           ? <Alert tone="warning">El resultado ({formatoBytes(resultado.length)}) no es más liviano que el original. Los PDF con mucho texto y pocas imágenes ya son livianos; probá con otro nivel o conservá el original.</Alert>
