@@ -5,6 +5,7 @@ import { Usuarios } from './Usuarios'
 import { Simulado } from './Simulado'
 import { Turnos } from './Turnos'
 import { Feriados } from './Feriados'
+import { MensajeInicioConfig } from './MensajeInicio'
 import { AgendaSupervisionDistrital } from './AgendaSupervisionDistrital'
 import { Inspectores } from './Inspectores'
 import { Perfil } from './Perfil'
@@ -88,6 +89,7 @@ export const PAGES: Record<string, ComponentType> = {
   simulado: Simulado,
   turnos: Turnos,
   feriados: Feriados,
+  'mensaje-inicio': MensajeInicioConfig,
   inspectores: Inspectores,
   disposiciones: Disposiciones,
   'ayuda-escolar': AyudaEscolar,

@@ -51,6 +51,7 @@ export const ESTILOS_MODULOS: Record<string, Apariencia> = {
   'ayuda-distrital': estilo('help', '#075985', '#bae6fd'),
   'pin-validacion': estilo('lock', '#854d0e', '#fdc7a0'),
   feriados: estilo('star', '#a16207', '#fcd5a5'),
+  'mensaje-inicio': estilo('bell', '#0f5132', '#a3e0c0'),
   'agenda-directivos': estilo('eye', '#1f6f5c', '#86efd0'),
   'agenda-directiva': estilo('clipboard', '#1e40af', '#bfdbfe'),
   'agenda-eoe': estilo('clipboard', '#1e40af', '#bfdbfe'),

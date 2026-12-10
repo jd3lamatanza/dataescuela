@@ -44,6 +44,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'simulado', label: 'Ingreso simulado', path: '/simulado', icon: 'login', roles: ['distrital'], primary: true },
   { id: 'usuarios-distrito', label: 'Usuarios', path: '/usuarios-distrito', icon: 'users', roles: ['distrital'], primary: true },
   { id: 'feriados', label: 'Feriados', path: '/feriados', icon: 'calendar', roles: ['distrital'] },
+  { id: 'mensaje-inicio', label: 'Mensaje de Inicio', path: '/mensaje-inicio', icon: 'bell', roles: ['distrital'] },
   { id: 'configuracion', label: 'Configuración', path: '/configuracion', icon: 'settings', roles: ['distrital'] },
   { id: 'acreditacion', label: 'Acreditación', path: '/acreditacion', icon: 'check', roles: ['distrital', 'areal', 'escolar'] },
   { id: 'mapa-escolar', label: 'Recursero', path: '/mapa-escolar', icon: 'map', roles: ROLES },
@@ -92,7 +93,7 @@ export const MODULES: readonly AppModule[] = [
 export const canAccess = (m: AppModule, role: Role) => m.roles.includes(role)
 export const modulesFor = (role: Role) => MODULES.filter((m) => canAccess(m, role) && !m.userMenu)
 
-const SISTEMA_DISTRITAL = new Set(['simulado', 'usuarios-distrito', 'configuracion', 'feriados', 'ayuda-distrital', 'reportes-error'])
+const SISTEMA_DISTRITAL = new Set(['simulado', 'usuarios-distrito', 'configuracion', 'feriados', 'mensaje-inicio', 'ayuda-distrital', 'reportes-error'])
 const SOLO_PSICOLOGIA = new Set(['agenda-eoes'])
 type UsuarioModulos = { role: Role; permiso_avanzado?: boolean; psicologia?: boolean }
 export const canAccessUser = (m: AppModule, user: UsuarioModulos) =>

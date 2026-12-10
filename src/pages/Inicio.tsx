@@ -7,6 +7,7 @@ import { Calendario } from '../ui/Calendario'
 import { IndicadoresAreal, IndicadoresEscuela } from '../ui/IndicadoresEscuela'
 import { InicioEoe } from './InicioEoe'
 import { InicioEav } from './InicioEav'
+import { MensajeInicio } from '../ui/MensajeInicio'
 
 export function Inicio() {
   const { user } = useAuth()
@@ -17,6 +18,7 @@ export function Inicio() {
   return (
     <>
       <PageHeader title={`Hola, ${user.name}`} subtitle={`Rol: ${ROLE_LABELS[user.role]}`} />
+      {(user.role === 'escolar' || user.role === 'areal') && <MensajeInicio />}
       {user.role === 'escolar' && <IndicadoresEscuela />}
       {user.role === 'areal' && <IndicadoresAreal />}
       <section aria-label="Calendario"><Calendario /></section>
