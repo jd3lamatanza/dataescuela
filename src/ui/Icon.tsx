@@ -1,6 +1,6 @@
 import type { IconName } from '../modules'
 
-const PATHS: Record<IconName | 'moon' | 'menu' | 'logout' | 'x' | 'grid' | 'mail' | 'mail-open' | 'chat' | 'sidebar' | 'plus' | 'dots' | 'edit' | 'trash' | 'list' | 'note' | 'external' | 'eye' | 'key' | 'lock' | 'unlock' | 'copy' | 'power' | 'download' | 'move' | 'drag' | 'ban' | 'flag' | 'chevl' | 'chevr' | 'arrow-up' | 'arrow-down' | 'equals' | 'inbox' | 'send' | 'star' | 'archive' | 'attachment' | 'reply' | 'info' | 'network' | 'id-card' | 'books' | 'folder-star' | 'document-seal' | 'document-search' | 'calendar-clock' | 'clipboard-check' | 'chart-bars' | 'user-settings' | 'sliders' | 'help' | 'theme' | 'bug', string> = {
+const PATHS: Record<IconName | 'moon' | 'menu' | 'logout' | 'x' | 'grid' | 'mail' | 'mail-open' | 'chat' | 'sidebar' | 'plus' | 'dots' | 'edit' | 'trash' | 'list' | 'note' | 'external' | 'eye' | 'key' | 'lock' | 'unlock' | 'copy' | 'power' | 'download' | 'move' | 'drag' | 'ban' | 'flag' | 'chevl' | 'chevr' | 'arrow-up' | 'arrow-down' | 'equals' | 'inbox' | 'send' | 'star' | 'archive' | 'attachment' | 'reply' | 'info' | 'network' | 'id-card' | 'books' | 'folder-star' | 'document-seal' | 'document-search' | 'calendar-clock' | 'clipboard-check' | 'chart-bars' | 'user-settings' | 'sliders' | 'help' | 'theme' | 'bug' | 'text-add' | 'text-replace' | 'image-add' | 'merge' | 'split' | 'compress' | 'file-upload', string> = {
   org: 'M9 3h6v5H9V3ZM3 16h6v5H3v-5Zm12 0h6v5h-6v-5ZM12 8v4M6 16v-4h12v4',
   home: 'm2.25 12 8.955-8.955a1.5 1.5 0 0 1 2.09 0L22.25 12M4.5 9.75V21h5v-6h5v6h5V9.75',
   users: 'M15 19.13a9.4 9.4 0 0 0 4.12-.9 4 4 0 0 0-7.1-2.6M15 19.13V19.13a8 8 0 0 1-.01.4A12 12 0 0 1 8.5 21c-2.4 0-4.65-.7-6.5-1.87v-.1a6.4 6.4 0 0 1 11.96-3.2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Zm8.5 2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
@@ -76,6 +76,13 @@ const PATHS: Record<IconName | 'moon' | 'menu' | 'logout' | 'x' | 'grid' | 'mail
   'user-settings': 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 20a7 7 0 0 1 8-7m5 1v2m0 4v2m-4-4h2m4 0h2m-6.8-2.8 1.4 1.4m2.8 2.8 1.4 1.4m0-5.6-1.4 1.4m-2.8 2.8-1.4 1.4M17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
   sliders: 'M4 7h3m4 0h9M4 17h9m4 0h3M7 5h4v4H7V5Zm6 10h4v4h-4v-4Z',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2-12a2.5 2.5 0 1 1 4.2 1.8c-1.1.9-2.2 1.3-2.2 2.7M12 17h.01',
+  'text-add': 'M3 6V4h12v2M9 4v13m-3 0h6M18 13v6m-3-3h6',
+  'text-replace': 'M3 6V4h12v2M9 4v9m-3 0h6M11 21l.7-3.2 6.3-6.3 2.5 2.5-6.3 6.3L11 21Z',
+  'image-add': 'M3 6h13v13H3V6Zm0 10 4-4 4 4 2-2 3 3M7.5 9.5h.01M20 2v6m-3-3h6',
+  merge: 'M5 4l7 8m7-8-7 8m0 0v9m0 0-3-3m3 3 3-3',
+  split: 'M12 3v7m0 0L5 20m7-10 7 10M5 15v5h5m9-5v5h-5',
+  compress: 'M4 4l6 6m0 0V5m0 5H5m15-6-6 6m0 0V5m0 5h5M4 20l6-6m0 0v5m0-5H5m15 6-6-6m0 0v5m0-5h5',
+  'file-upload': 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M12 18v-6m0 0-2.5 2.5M12 12l2.5 2.5',
   theme: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 0v18m0-18a9 9 0 0 1 0 18',
 }
 
