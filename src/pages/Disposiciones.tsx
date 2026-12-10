@@ -2,7 +2,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { useAuth } from '../lib/auth'
-import { abrirArchivo, abrirPdfFinal, CARGOS, finalizarTramite, FORMATOS_ACEPTADOS, quitarArchivo, REVISTAS, subirLote, validarArchivo, type AdjuntoEscolar, type Disposicion, type DisposicionEscolar, type MensajeDisposicion, type MotivoDisposicion } from '../lib/disposiciones'
+import { abrirArchivo, abrirPdfFinal, CARGOS, ESTADOS, finalizarTramite, FORMATOS_ACEPTADOS, quitarArchivo, REVISTAS, subirLote, validarArchivo, type AdjuntoEscolar, type Disposicion, type DisposicionEscolar, type MensajeDisposicion, type MotivoDisposicion } from '../lib/disposiciones'
 import { SelectorEscuela, type Escuela } from './PreinscripcionEav'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, confirmar, toast, Toggle } from '../ui/kit'
 import { Icon } from '../ui/Icon'
@@ -294,6 +294,8 @@ function Formulario({ registro, data, distrito, onClose, onDone }: { registro: D
   const [cambiarBase, setCambiarBase] = useState(!registro || !!registro.escuela_base_id)
   const [error, setError] = useState('')
   const [mensajeEstado, setMensajeEstado] = useState('')
+  const [estadoManual, setEstadoManual] = useState(registro?.estado ?? '')
+  const [observacionManual, setObservacionManual] = useState('')
   const [archivosFinales, setArchivosFinales] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const escuelas = data.escuelas.map((e) => ({ ...e, nombre: [e.clave, e.nombre].filter(Boolean).join(' · ') }))
@@ -371,6 +373,28 @@ function Formulario({ registro, data, distrito, onClose, onDone }: { registro: D
         } catch (e) { toast.error(e instanceof Error ? e.message : String(e)) }
         finally { setBusy(false) }
       }}>Devolver para corrección</button>
+    </section>}
+    {distrito && registro && registro.estado !== 'Finalizada' && <section class="mb-5 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
+      <h3 class="font-semibold text-sky-900">Cambiar estado manualmente</h3>
+      <p class="mt-1 text-sm text-slate-600">Para aprobar el trámite utilizá la opción «Finalizar trámite».</p>
+      <div class="mt-3"><Lbl label="Estado de la disposición"><select class={FIELD} value={estadoManual} disabled={busy} onChange={(e) => setEstadoManual(e.currentTarget.value)}>
+        {ESTADOS.map((estado) => <option key={estado} value={estado}>{estado}</option>)}
+      </select></Lbl></div>
+      {estadoManual === 'Devuelta para Corrección' && <div class="mt-3"><Lbl label="Observación para el inspector"><textarea class={FIELD} rows={3} maxLength={3000} value={observacionManual} disabled={busy} onInput={(e) => setObservacionManual(e.currentTarget.value)} /></Lbl></div>}
+      <button type="button" class={`${BTN_SECONDARY} mt-3`} disabled={busy || estadoManual === registro.estado || (estadoManual === 'Devuelta para Corrección' && !observacionManual.trim())} onClick={async () => {
+        setBusy(true)
+        try {
+          if (!await confirmar('Cambiar estado', { text: 'Los cambios del formulario que no hayas guardado se perderán.', ok: 'Cambiar estado' })) return
+          const resultado = await supabase.rpc('disposicion_cambiar_estado', {
+            p_id: registro.id, p_estado: estadoManual, p_texto: estadoManual === 'Devuelta para Corrección' ? observacionManual.trim() : null,
+          })
+          if (resultado.error) throw resultado.error
+          toast.ok('Estado de la disposición actualizado'); onDone()
+        } catch (e) {
+          const mensaje = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String(e.message) : String(e)
+          toast.error(mensaje)
+        } finally { setBusy(false) }
+      }}>Guardar estado</button>
     </section>}
     <form class="space-y-4" onSubmit={guardar}>
       {error && <Alert tone="error">{error}</Alert>}
