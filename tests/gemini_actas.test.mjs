@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
 function servicio() {
-  const estado = { role: 'areal', real: 'areal', active: true, auth: true, key: true, vaultError: false, prompt: 'Estilo formal', requests: [], respuesta: null }
+  const estado = { role: 'areal', real: 'areal', active: true, auth: true, key: true, vaultError: false, prompt: 'Estilo formal', requests: [], respuesta: null, respuestas: null, esperas: [] }
   const user = {
     auth: { getUser: async () => ({ data: { user: estado.auth ? { id: 'inspector' } : null }, error: null }) },
     rpc: async (name) => ({ data: name === 'mi_perfil' ? { role: estado.role, active: estado.active } : estado.real, error: null }),
@@ -20,9 +20,12 @@ function servicio() {
     createClient: (_url, key) => key === 'publica' ? user : { rpc: async () => ({ data: estado.key ? 'clave-ficticia' : null, error: estado.vaultError ? { message: 'vault indisponible' } : null }) },
     fetch: async (url, opts) => {
       estado.requests.push({ url, opts })
+      if (estado.respuestas) return estado.respuestas.shift()
       if (estado.respuesta instanceof Error) throw estado.respuesta
+      if (estado.respuesta?.status === 503) return new Response('unavailable', { status: 503 })
       return estado.respuesta ?? Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Redacción de prueba.' }] } }] })
     },
+    setTimeout: (fn, ms) => { estado.esperas.push(ms); fn() },
     Request, Response, URL, TextEncoder, AbortSignal, console,
   })
   const llamar = (body, authorization = 'Bearer ficticio') => handler(new Request('https://example.test', { method: 'POST', headers: { authorization }, body: JSON.stringify(body) }))
@@ -90,7 +93,7 @@ test('admite resúmenes y respuestas más extensos que los límites anteriores',
 test('distingue cuota, indisponibilidad, configuración y respuestas incompletas', async () => {
   for (const [respuesta, status, mensaje] of [
     [new Response('quota', { status: 429 }), 429, /cuota/],
-    [new Response('server', { status: 503 }), 503, /no está disponible/],
+    [new Response('server', { status: 503 }), 503, /sin estar disponible.*503/],
     [new Response('key', { status: 403 }), 503, /clave/],
     [new Error('red'), 503, /conectar/],
     [Response.json({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'Truncado' }] } }] }), 503, /límite de salida/],
@@ -103,5 +106,22 @@ test('distingue cuota, indisponibilidad, configuración y respuestas incompletas
     const r = await s.llamar({ resumen: 'Tema' })
     assert.equal(r.status, status)
     assert.match((await r.json()).error, mensaje)
+    assert.equal(s.estado.requests.length, respuesta.status === 503 ? 3 : 1)
   }
+})
+
+test('reintenta solo el error 503 con pausas y recupera una respuesta exitosa', async () => {
+  const s = servicio()
+  s.estado.respuestas = [
+    new Response('unavailable', { status: 503 }),
+    new Response('unavailable', { status: 503 }),
+    Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Acta completa.' }] } }] }),
+  ]
+  const r = await s.llamar({ resumen: 'Tema' })
+  assert.equal(r.status, 200)
+  assert.equal((await r.json()).texto, 'Acta completa.')
+  assert.equal(s.estado.requests.length, 3)
+  assert.equal(s.estado.requests[0].opts.body, s.estado.requests[2].opts.body)
+  assert.ok(s.estado.esperas[0] >= 1000 && s.estado.esperas[0] < 1500)
+  assert.ok(s.estado.esperas[1] >= 2000 && s.estado.esperas[1] < 2500)
 })

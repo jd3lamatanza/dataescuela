@@ -35,15 +35,23 @@ Deno.serve(async (req) => {
     if (typeof key !== 'string' || !key) throw new HttpError(503, 'La API Gemini no está configurada.')
 
     let respuesta: Response
+    const signal = AbortSignal.timeout(60000)
     try {
-      respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        signal: AbortSignal.timeout(60000),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: 'Redactá únicamente el cuerpo de un acta formal en español a partir de los puntos proporcionados. No inventes datos. No incluyas título, membrete, encabezado, cierre ni firma. Respondé en texto plano, sin Markdown.' }, { text: `Pautas adicionales de redacción: ${config.data?.gemini_prompt ?? ''}` }] },
-          contents: [{ role: 'user', parts: [{ text: body.resumen.trim() }] }],
-        }),
+      const payload = JSON.stringify({
+        systemInstruction: { parts: [{ text: 'Redactá únicamente el cuerpo de un acta formal en español a partir de los puntos proporcionados. No inventes datos. No incluyas título, membrete, encabezado, cierre ni firma. Respondé en texto plano, sin Markdown.' }, { text: `Pautas adicionales de redacción: ${config.data?.gemini_prompt ?? ''}` }] },
+        contents: [{ role: 'user', parts: [{ text: body.resumen.trim() }] }],
       })
+      let intentos = 0
+      do {
+        respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          signal, body: payload,
+        })
+        if (respuesta.status !== 503 || intentos === 2) break
+        await respuesta.body?.cancel()
+        await new Promise((resolve) => setTimeout(resolve, (1000 * 2 ** intentos) + Math.random() * 500))
+        intentos++
+      } while (!signal.aborted)
     } catch {
       console.error('gemini-actas: no se pudo conectar con Gemini')
       throw new HttpError(503, 'No se pudo conectar con Gemini. Intentá nuevamente.')
@@ -53,6 +61,7 @@ Deno.serve(async (req) => {
       if (respuesta.status === 429) throw new HttpError(429, 'Gemini indicó que se alcanzó un límite de cuota. Revisá la cuota del proyecto o intentá más tarde.')
       if (respuesta.status === 400 || respuesta.status === 401 || respuesta.status === 403) throw new HttpError(503, 'Gemini rechazó la solicitud. Revisá la clave y la configuración del proyecto.')
       if (respuesta.status === 404) throw new HttpError(503, 'El modelo Gemini configurado no está disponible.')
+      if (respuesta.status === 503) throw new HttpError(503, 'Google Gemini sigue sin estar disponible después de varios intentos (HTTP 503). Intentá más tarde.')
       throw new HttpError(503, 'Gemini no está disponible en este momento. Intentá nuevamente más tarde.')
     }
     let resultado: unknown
