@@ -41,6 +41,7 @@ const CATEGORIA_POR_MODULO: Record<string, CategoriaDistrital> = {
   estadistica: 'estadistica',
   acreditacion: 'utilidades',
   'mapa-escolar': 'utilidades',
+  'generador-qr': 'utilidades',
   simulado: 'sistema',
   'usuarios-distrito': 'sistema',
   configuracion: 'sistema',

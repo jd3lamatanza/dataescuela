@@ -7,7 +7,7 @@ const estilo = (icon: IconKey, claro: string, oscuro: string): Apariencia => ({ 
 const inicio = estilo('home', '#0369a1', '#7dd3fc')
 const mensajes = estilo('mail', '#0f766e', '#5eead4')
 const articulacion = estilo('transfer', '#6d28d9', '#c4b5fd')
-const matricula = estilo('id-card', '#1d4ed8', '#93c5fd')
+const matricula = estilo('id-card', '#1e3a8a', '#b4c8fa')
 const salidas = estilo('bus', '#b45309', '#fbbf24')
 const agenda = estilo('calendar-clock', '#6b5b00', '#fef08a')
 const labores = estilo('clipboard-check', '#a21c50', '#fbcfe8')
@@ -50,6 +50,7 @@ export const ESTILOS_MODULOS: Record<string, Apariencia> = {
   'ayuda-escolar': estilo('help', '#075985', '#bae6fd'),
   'ayuda-distrital': estilo('help', '#075985', '#bae6fd'),
   'pin-validacion': estilo('lock', '#854d0e', '#fdc7a0'),
+  'generador-qr': estilo('external', '#164e63', '#8fe9f2'),
   feriados: estilo('star', '#a16207', '#fcd5a5'),
   'mensaje-inicio': estilo('bell', '#0f5132', '#a3e0c0'),
   'agenda-directivos': estilo('eye', '#1f6f5c', '#86efd0'),

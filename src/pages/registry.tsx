@@ -5,6 +5,7 @@ import { Usuarios } from './Usuarios'
 import { Simulado } from './Simulado'
 import { Turnos } from './Turnos'
 import { Feriados } from './Feriados'
+import { GeneradorQr } from './GeneradorQr'
 import { MensajeInicioConfig } from './MensajeInicio'
 import { AgendaSupervisionDistrital } from './AgendaSupervisionDistrital'
 import { Inspectores } from './Inspectores'
@@ -89,6 +90,7 @@ export const PAGES: Record<string, ComponentType> = {
   simulado: Simulado,
   turnos: Turnos,
   feriados: Feriados,
+  'generador-qr': GeneradorQr,
   'mensaje-inicio': MensajeInicioConfig,
   inspectores: Inspectores,
   disposiciones: Disposiciones,
