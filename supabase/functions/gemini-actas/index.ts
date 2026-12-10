@@ -26,8 +26,12 @@ Deno.serve(async (req) => {
     if (!body || typeof body !== 'object' || Array.isArray(body) || !('resumen' in body)
       || typeof body.resumen !== 'string' || !body.resumen.trim()
       || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body.resumen)) throw new HttpError(400, 'Ingresá un resumen válido.')
-    const config = await user.from('actas_configuracion').select('gemini_prompt').eq('id', true).maybeSingle()
+    const config = await user.from('actas_configuracion').select('gemini_prompt,gemini_modelo').eq('id', true).maybeSingle()
     if (config.error) throw new HttpError(503, 'No se pudo consultar la personalización.')
+    const modelo: unknown = config.data ? config.data.gemini_modelo : 'gemini-flash-latest'
+    if (typeof modelo !== 'string' || modelo.length > 100 || !/^gemini-[a-z0-9][a-z0-9.-]*$/.test(modelo)) {
+      throw new HttpError(503, 'El modelo Gemini configurado no es válido.')
+    }
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } })
     const secreto = await admin.rpc('gemini_clave_lectura')
     if (secreto.error) throw new HttpError(503, 'No se pudo consultar la configuración de Gemini.')
@@ -43,7 +47,7 @@ Deno.serve(async (req) => {
       })
       let intentos = 0
       do {
-        respuesta = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent', {
+        respuesta = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           signal, body: payload,
         })

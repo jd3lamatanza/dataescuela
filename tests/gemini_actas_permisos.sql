@@ -1,4 +1,4 @@
--- Ejecutar después de 0129 dentro de una transacción que se revierte.
+-- Ejecutar después de 0130 dentro de una transacción que se revierte.
 create temporary table gemini_actas_test (areal uuid, escolar uuid, distrital uuid, limitado uuid);
 grant select on gemini_actas_test to authenticated;
 do $$
@@ -13,8 +13,8 @@ begin
     (e, e::text, 'Escuela prueba', 'escolar', false, true),
     (d, d::text, 'Distrito avanzado', 'distrital', true, true),
     (l, l::text, 'Distrito limitado', 'distrital', false, true);
-  insert into public.actas_configuracion(id, membrete, gemini_prompt) values (true, 'Membrete previo', 'Pautas previas')
-    on conflict (id) do update set membrete = excluded.membrete, gemini_prompt = excluded.gemini_prompt;
+  insert into public.actas_configuracion(id, membrete, gemini_prompt, gemini_modelo) values (true, 'Membrete previo', 'Pautas previas', 'gemini-flash-latest')
+    on conflict (id) do update set membrete = excluded.membrete, gemini_prompt = excluded.gemini_prompt, gemini_modelo = excluded.gemini_modelo;
   insert into gemini_actas_test values (a, e, d, l);
 end $$;
 set local role authenticated;
@@ -23,13 +23,20 @@ declare t record; bloqueado boolean := false;
 begin
   select * into t from gemini_actas_test;
   perform set_config('request.jwt.claim.sub', t.distrital::text, true);
+  if public.gemini_config_obtener()->>'modelo' <> 'gemini-flash-latest' then raise exception 'Modelo inicial incorrecto'; end if;
   perform public.gemini_config_guardar('Pautas nuevas', 'clave.ficticia_primera');
   if public.gemini_config_obtener()->>'clave_configurada' <> 'true'
     or public.gemini_config_obtener()->>'prompt' <> 'Pautas nuevas'
     or public.gemini_config_obtener()::text like '%clave.ficticia_primera%' then raise exception 'Estado de clave incorrecto'; end if;
   perform public.gemini_config_guardar('Pautas finales', null);
   if public.gemini_config_obtener()->>'clave_configurada' <> 'true' then raise exception 'No se conservó la clave'; end if;
+  perform public.gemini_config_guardar('Pautas finales', null, 'gemini-3.5-flash-lite');
+  if public.gemini_config_obtener()->>'modelo' <> 'gemini-3.5-flash-lite' then raise exception 'No se guardó el modelo'; end if;
   perform public.gemini_config_guardar('Pautas nuevas', 'clave_ficticia_segunda');
+  if public.gemini_config_obtener()->>'modelo' <> 'gemini-3.5-flash-lite' then raise exception 'El formulario anterior cambió el modelo'; end if;
+  bloqueado := false;
+  begin perform public.gemini_config_guardar('Pautas nuevas', null, '../otro'); exception when raise_exception then bloqueado := true; end;
+  if not bloqueado then raise exception 'Se aceptó un modelo inválido'; end if;
   bloqueado := false;
   begin perform public.gemini_config_guardar('Pautas nuevas', 'clave ficticia inválida'); exception when raise_exception then bloqueado := true; end;
   if not bloqueado then raise exception 'Se aceptó una clave con caracteres inválidos'; end if;
@@ -41,6 +48,9 @@ begin
   perform public.simular_salir();
   perform set_config('request.jwt.claim.sub', t.areal::text, true);
   if (select gemini_prompt from public.actas_configuracion where id) <> 'Pautas nuevas' then raise exception 'El inspector no lee las pautas'; end if;
+  bloqueado := false;
+  begin perform public.gemini_config_guardar('Ajeno', null, 'gemini-4-hydrogen'); exception when raise_exception then bloqueado := true; end;
+  if not bloqueado then raise exception 'Areal puede modificar el modelo'; end if;
   bloqueado := false;
   begin perform public.gemini_config_guardar('Ajeno', 'clave_ficticia_tercera'); exception when raise_exception then bloqueado := true; end;
   if not bloqueado then raise exception 'Areal puede modificar la clave'; end if;

@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 
 function servicio() {
-  const estado = { role: 'areal', real: 'areal', active: true, auth: true, key: true, vaultError: false, prompt: 'Estilo formal', requests: [], respuesta: null, respuestas: null, esperas: [] }
+  const estado = { role: 'areal', real: 'areal', active: true, auth: true, key: true, vaultError: false, sinConfig: false, prompt: 'Estilo formal', modelo: 'gemini-flash-latest', requests: [], respuesta: null, respuestas: null, esperas: [] }
   const user = {
     auth: { getUser: async () => ({ data: { user: estado.auth ? { id: 'inspector' } : null }, error: null }) },
     rpc: async (name) => ({ data: name === 'mi_perfil' ? { role: estado.role, active: estado.active } : estado.real, error: null }),
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { gemini_prompt: estado.prompt }, error: null }) }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: estado.sinConfig ? null : { gemini_prompt: estado.prompt, gemini_modelo: estado.modelo }, error: null }) }) }) }),
   }
   let handler
   const source = readFileSync(new URL('../supabase/functions/gemini-actas/index.ts', import.meta.url), 'utf8')
@@ -59,6 +59,23 @@ test('exige sesión y rol areal activo, incluyendo simulación autorizada', asyn
   assert.equal(s.estado.requests.length, 0)
   Object.assign(s.estado, { role: 'areal', real: 'distrital', active: true })
   assert.equal((await s.llamar({ resumen: 'Tema' })).status, 200)
+})
+
+test('utiliza el modelo guardado y rechaza identificadores inválidos antes de llamar a Google', async () => {
+  const s = servicio()
+  s.estado.modelo = 'gemini-3.5-flash-lite'
+  assert.equal((await s.llamar({ resumen: 'Tema' })).status, 200)
+  assert.equal(s.estado.requests[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent')
+  s.estado.modelo = '../otro'
+  assert.equal((await s.llamar({ resumen: 'Tema' })).status, 503)
+  assert.equal(s.estado.requests.length, 1)
+})
+
+test('conserva el modelo original si todavía no existe una fila de configuración', async () => {
+  const s = servicio()
+  s.estado.sinConfig = true
+  assert.equal((await s.llamar({ resumen: 'Tema' })).status, 200)
+  assert.match(s.estado.requests[0].url, /\/gemini-flash-latest:generateContent$/)
 })
 
 test('rechaza entrada inválida y configuración ausente antes de invocar Gemini', async () => {

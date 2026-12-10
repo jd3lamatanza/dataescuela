@@ -17,6 +17,15 @@ const TABS: TabItem[] = [
   { id: 'gemini', label: 'API Gemini', icon: 'star', color: 'emerald' },
 ]
 
+const MODELOS_GEMINI = [
+  ['gemini-flash-latest', 'Gemini Flash (actual)'],
+  ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite'],
+  ['gemini-3.8-flash', 'Gemini 3.8 Flash'],
+  ['gemini-4-hydrogen', 'Gemini 4 Hydrogen'],
+  ['gemini-4-neon', 'Gemini 4 Neon'],
+  ['gemini-4-carbon', 'Gemini 4 Carbon'],
+]
+
 async function cargar() {
   const { data, error } = await supabase.from('configuracion_email').select('salidas_destino,sistema_remitente,respuesta,nombre_remitente').eq('id', true).maybeSingle()
   if (error) throw error
@@ -40,23 +49,24 @@ function Gemini() {
   const { data, error, loading, reload } = useAsync(async () => {
     const r = await supabase.rpc('gemini_config_obtener')
     if (r.error) throw r.error
-    if (typeof r.data?.prompt !== 'string' || typeof r.data?.clave_configurada !== 'boolean') throw new Error('Respuesta inválida al consultar la configuración.')
-    return { prompt: r.data.prompt as string, configurada: r.data.clave_configurada as boolean }
+    if (typeof r.data?.prompt !== 'string' || typeof r.data?.modelo !== 'string' || typeof r.data?.clave_configurada !== 'boolean') throw new Error('Respuesta inválida al consultar la configuración.')
+    return { prompt: r.data.prompt as string, modelo: r.data.modelo as string, configurada: r.data.clave_configurada as boolean }
   }, [])
   if (error) return <Alert tone="error">{error}</Alert>
   if (loading || !data) return <Spinner />
-  return <FormularioGemini key={`${data.prompt}:${data.configurada}`} inicial={data.prompt} configurada={data.configurada} onGuardado={reload} />
+  return <FormularioGemini key={JSON.stringify(data)} inicial={data.prompt} modeloInicial={data.modelo} configurada={data.configurada} onGuardado={reload} />
 }
 
-function FormularioGemini({ inicial, configurada, onGuardado }: { inicial: string; configurada: boolean; onGuardado(): void }) {
+function FormularioGemini({ inicial, modeloInicial, configurada, onGuardado }: { inicial: string; modeloInicial: string; configurada: boolean; onGuardado(): void }) {
   const [prompt, setPrompt] = useState(inicial)
+  const [modelo, setModelo] = useState(modeloInicial)
   const [clave, setClave] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
   const guardar = async (e: Event) => {
     e.preventDefault(); setError(''); setGuardando(true)
     try {
-      const { error: err } = await supabase.rpc('gemini_config_guardar', { p_prompt: prompt.trim(), p_clave: clave.trim() || null })
+      const { error: err } = await supabase.rpc('gemini_config_guardar', { p_prompt: prompt.trim(), p_clave: clave.trim() || null, p_modelo: modelo })
       if (err) throw err
       setClave('')
       toast.ok('Configuración de Gemini guardada')
@@ -72,12 +82,17 @@ function FormularioGemini({ inicial, configurada, onGuardado }: { inicial: strin
   }
   return <Card title="API Gemini" class="max-w-3xl">
     <div class="mb-4 space-y-2 text-sm text-slate-600">
-      <p>Modelo: <strong>gemini-flash-latest</strong>. El asistente utiliza la API de Google Gemini para redactar el cuerpo de las actas.</p>
+      <p>El asistente utiliza la API de Google Gemini para redactar el cuerpo de las actas.</p>
       <p>{configurada ? 'Hay una clave configurada. Dejá el campo vacío para conservarla.' : 'Todavía no hay una clave configurada.'} La clave se guarda cifrada y no se vuelve a mostrar.</p>
     </div>
     <form onSubmit={guardar} class="space-y-4">
       {error && <Alert tone="error">{error}</Alert>}
       <Lbl label={configurada ? 'Reemplazar clave API' : 'Clave API'}><input class={FIELD} type="password" autoComplete="new-password" maxLength={512} value={clave} disabled={guardando} onInput={(e) => setClave(e.currentTarget.value)} /></Lbl>
+      <Lbl label="Modelo"><select class={FIELD} value={modelo} disabled={guardando} onChange={(e) => setModelo(e.currentTarget.value)}>
+        {!MODELOS_GEMINI.some(([id]) => id === modelo) && <option value={modelo}>{modelo}</option>}
+        {MODELOS_GEMINI.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+      </select></Lbl>
+      <p class="text-sm text-slate-500">La disponibilidad, la cuota y el costo dependen del modelo y del proyecto de Google.</p>
       <Lbl label="Personalización del prompt"><textarea class={FIELD} rows={6} value={prompt} disabled={guardando} onInput={(e) => setPrompt(e.currentTarget.value)} /></Lbl>
       <p class="text-sm text-slate-500">Indicá el estilo o las pautas de redacción. Estas instrucciones se enviarán junto con el resumen que escriba el inspector.</p>
       <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar configuración'}</button></div>
