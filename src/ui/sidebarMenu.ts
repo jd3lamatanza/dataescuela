@@ -50,6 +50,7 @@ export const ESTILOS_MODULOS: Record<string, Apariencia> = {
   'ayuda-escolar': estilo('help', '#075985', '#bae6fd'),
   'ayuda-distrital': estilo('help', '#075985', '#bae6fd'),
   'pin-validacion': estilo('lock', '#854d0e', '#fdc7a0'),
+  'editor-pdf': estilo('edit', '#86198f', '#f5c2fa'),
   'generador-qr': estilo('external', '#164e63', '#8fe9f2'),
   feriados: estilo('star', '#a16207', '#fcd5a5'),
   'mensaje-inicio': estilo('bell', '#0f5132', '#a3e0c0'),

@@ -42,6 +42,7 @@ const CATEGORIA_POR_MODULO: Record<string, CategoriaDistrital> = {
   acreditacion: 'utilidades',
   'mapa-escolar': 'utilidades',
   'generador-qr': 'utilidades',
+  'editor-pdf': 'utilidades',
   simulado: 'sistema',
   'usuarios-distrito': 'sistema',
   configuracion: 'sistema',

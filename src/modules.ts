@@ -46,6 +46,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'feriados', label: 'Feriados', path: '/feriados', icon: 'calendar', roles: ['distrital'] },
   { id: 'mensaje-inicio', label: 'Mensaje de Inicio', path: '/mensaje-inicio', icon: 'bell', roles: ['distrital'] },
   { id: 'generador-qr', label: 'Generador de QR', path: '/generador-qr', icon: 'layers', roles: ['distrital'] },
+  { id: 'editor-pdf', label: 'Editor de PDF', path: '/editor-pdf', icon: 'clipboard', roles: ['distrital'] },
   { id: 'configuracion', label: 'Configuración', path: '/configuracion', icon: 'settings', roles: ['distrital'] },
   { id: 'acreditacion', label: 'Acreditación', path: '/acreditacion', icon: 'check', roles: ['distrital', 'areal', 'escolar'] },
   { id: 'mapa-escolar', label: 'Recursero', path: '/mapa-escolar', icon: 'map', roles: ROLES },
