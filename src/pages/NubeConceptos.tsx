@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { supabase, check } from '../lib/supabase'
 import { qrPng } from '../lib/qr'
 import { descargar } from '../lib/download'
-import { agruparConceptos, normalizarConcepto } from '../lib/nubeConceptos'
+import { agruparConceptos, distribuirConceptos, normalizarConcepto } from '../lib/nubeConceptos'
 import { Alert, BTN_PRIMARY, Card, FIELD, Lbl, PageHeader, Spinner, TabBar, confirmar, toast, type TabItem } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { Barra, BtnIcono } from './pdf/comun'
@@ -77,16 +77,33 @@ function useQr(id: string) {
   return { qr, error }
 }
 
+function NubeBloques({ palabras }: { palabras: ReturnType<typeof agruparConceptos> }) {
+  const contenedor = useRef<HTMLDivElement>(null)
+  const [ancho, setAncho] = useState(0)
+  useEffect(() => {
+    if (!contenedor.current) return
+    const observador = new ResizeObserver(([entrada]) => setAncho(entrada.contentRect.width))
+    observador.observe(contenedor.current)
+    return () => observador.disconnect()
+  }, [])
+  const columnas = distribuirConceptos(palabras, ancho)
+  return <div ref={contenedor} aria-label="Nube de palabras" class="mt-10 flex min-h-64 items-start justify-center gap-3">
+    {columnas.map((columna, i) => <ul key={i} class="flex min-w-0 flex-1 flex-col gap-3">
+      {columna.map((p) => <li key={p.texto} title={`${p.cantidad} participaciones`}
+        class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 font-bold leading-tight shadow-sm"
+        style={{ color: p.color, fontSize: `${p.tamano}px`, overflowWrap: 'anywhere' }}>{p.texto}</li>)}
+    </ul>)}
+  </div>
+}
+
 function PizarraVisual({ estado, referencia }: { estado: Estado; referencia?: (n: HTMLDivElement | null) => void }) {
   const { qr, error } = useQr(estado.acceso)
   const ahora = useReloj()
   const abierta = estado.abierta && (!estado.finaliza || Date.parse(estado.finaliza) > ahora)
   const ocultar = abierta && !estado.tiempo_real
   const palabras = agruparConceptos(estado.palabras)
-  const max = palabras[0]?.cantidad ?? 1
-  const colores = ['#0369a1', '#7c3aed', '#be185d', '#047857', '#c2410c', '#4338ca']
   return <div ref={referencia} class="min-h-[460px] rounded-2xl border border-sky-100 bg-white p-6 text-center shadow-sm sm:p-10">
-    <div class="mx-auto max-w-4xl">
+    <div class="mx-auto max-w-7xl">
       <p class="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-sky-600">Nube de conceptos</p>
       <h2 class="break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-4xl">{estado.consigna || 'Configurá una consigna para comenzar'}</h2>
       <p class="mt-4 text-sm font-medium text-slate-500">{abierta ? `Recibiendo respuestas · ${tiempo(estado.finaliza, ahora)}` : 'Pizarra finalizada'}</p>
@@ -97,10 +114,7 @@ function PizarraVisual({ estado, referencia }: { estado: Estado; referencia?: (n
           <p class="text-sm text-slate-600">Escaneá el código para participar</p>
           <p class="max-w-full break-all text-xs text-slate-500">{urlParticipar(estado.acceso)}</p>
         </div>
-        : <div aria-label="Nube de palabras" class="mt-10 flex min-h-64 flex-wrap content-center items-center justify-center gap-x-5 gap-y-3">
-          {palabras.map((p, i) => <span key={p.texto} title={`${p.cantidad} participaciones`} class="max-w-full break-words font-bold leading-tight"
-            style={{ color: colores[i % colores.length], fontSize: `${Math.round(20 + 40 * Math.sqrt(p.cantidad / max))}px` }}>{p.texto}</span>)}
-        </div>}
+        : <NubeBloques palabras={palabras} />}
     </div>
   </div>
 }
