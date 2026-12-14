@@ -24,23 +24,56 @@ const TAMANOS = [18, 26, 34, 44, 58, 76] as const
 type Concepto = { texto: string; cantidad: number }
 export type BloqueConcepto = Concepto & { tamano: number; color: string }
 
-export function distribuirConceptos(palabras: readonly Concepto[], ancho: number): BloqueConcepto[][] {
-  const cantidad = Math.max(1, Math.min(palabras.length, ancho >= 1200 ? 3 : ancho >= 800 ? 2 : 1))
-  const columnas: BloqueConcepto[][] = Array.from({ length: cantidad }, () => [])
-  if (!palabras.length) return columnas
-  const alturas = Array<number>(cantidad).fill(0)
-  const orden = Array.from({ length: cantidad }, (_, i) => i)
-    .sort((a, b) => Math.abs(a - (cantidad - 1) / 2) - Math.abs(b - (cantidad - 1) / 2))
+function hashTexto(texto: string) {
+  let hash = 2166136261
+  for (const letra of texto) hash = Math.imul(hash ^ letra.codePointAt(0)!, 16777619)
+  hash ^= hash >>> 16
+  hash = Math.imul(hash, 0x85ebca6b)
+  hash ^= hash >>> 13
+  return hash >>> 0
+}
+
+export function prepararConceptos(palabras: readonly Concepto[]): BloqueConcepto[] {
+  if (!palabras.length) return []
   const max = palabras.reduce((n, p) => Math.max(n, p.cantidad), palabras[0].cantidad)
   const min = palabras.reduce((n, p) => Math.min(n, p.cantidad), palabras[0].cantidad)
   const colores = ['#0369a1', '#7c3aed', '#be185d', '#047857', '#c2410c', '#4338ca']
-  const anchoColumna = Math.max(1, (ancho - 12 * (cantidad - 1)) / cantidad - 24)
-  palabras.forEach((p, i) => {
+  return palabras.map((p) => {
     const nivel = max === min ? 2 : Math.round(5 * (p.cantidad - min) / (max - min))
-    const tamano = TAMANOS[nivel]
-    const columna = orden.reduce((mejor, actual) => alturas[actual] < alturas[mejor] ? actual : mejor)
-    columnas[columna].push({ ...p, tamano, color: colores[i % colores.length] })
-    alturas[columna] += 36 + tamano * 1.15 * Math.max(1, Math.ceil(p.texto.length * tamano * 0.58 / anchoColumna))
+    return { ...p, tamano: TAMANOS[nivel], color: colores[hashTexto(p.texto) % colores.length] }
+  }).sort((a, b) => hashTexto(a.texto) - hashTexto(b.texto) || a.texto.localeCompare(b.texto, 'es'))
+}
+
+type Rectangulo = { ancho: number; alto: number }
+export type PosicionConcepto = Rectangulo & { x: number; y: number }
+
+export function ubicarConceptos(rectangulos: readonly Rectangulo[], ancho: number): PosicionConcepto[] {
+  const ubicados: PosicionConcepto[] = []
+  const margen = 4
+  rectangulos.forEach((rect, indice) => {
+    const disponible = Math.max(0, ancho - rect.ancho)
+    const candidatos: number[] = []
+    for (let i = 0; i < 16; i++) candidatos.push(disponible * (hashTexto(`${indice}-${i}`) / 0xffffffff))
+    candidatos.push(0, disponible, disponible / 2)
+    for (const anterior of ubicados.slice(-8)) {
+      candidatos.push(Math.max(0, Math.min(disponible, anterior.x + anterior.ancho + margen)))
+      candidatos.push(Math.max(0, Math.min(disponible, anterior.x - rect.ancho - margen)))
+    }
+    let mejorX = candidatos[0], mejorY = Infinity
+    for (const x of candidatos) {
+      let y = 0
+      for (const anterior of ubicados) {
+        if (x < anterior.x + anterior.ancho + margen && x + rect.ancho + margen > anterior.x) {
+          y = Math.max(y, anterior.y + anterior.alto + margen)
+        }
+      }
+      if (y < mejorY) { mejorX = x; mejorY = y }
+    }
+    ubicados.push({ ...rect, x: mejorX, y: mejorY })
   })
-  return columnas
+  if (!ubicados.length) return ubicados
+  const izquierda = ubicados.reduce((n, p) => Math.min(n, p.x), Infinity)
+  const derecha = ubicados.reduce((n, p) => Math.max(n, p.x + p.ancho), 0)
+  const ajuste = (ancho - (derecha - izquierda)) / 2 - izquierda
+  return ubicados.map((p) => ({ ...p, x: p.x + ajuste }))
 }

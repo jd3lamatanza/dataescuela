@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { supabase, check } from '../lib/supabase'
 import { qrPng } from '../lib/qr'
 import { descargar } from '../lib/download'
-import { agruparConceptos, distribuirConceptos, normalizarConcepto } from '../lib/nubeConceptos'
+import { agruparConceptos, normalizarConcepto, prepararConceptos, ubicarConceptos, type PosicionConcepto } from '../lib/nubeConceptos'
 import { Alert, BTN_PRIMARY, Card, FIELD, Lbl, PageHeader, Spinner, TabBar, confirmar, toast, type TabItem } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { Barra, BtnIcono } from './pdf/comun'
@@ -80,19 +80,36 @@ function useQr(id: string) {
 function NubeBloques({ palabras }: { palabras: ReturnType<typeof agruparConceptos> }) {
   const contenedor = useRef<HTMLDivElement>(null)
   const [ancho, setAncho] = useState(0)
-  useEffect(() => {
+  const [fuentes, setFuentes] = useState(0)
+  const [posiciones, setPosiciones] = useState<PosicionConcepto[]>([])
+  const firma = JSON.stringify(palabras)
+  const conceptos = useMemo(() => prepararConceptos(palabras), [firma])
+  useLayoutEffect(() => {
     if (!contenedor.current) return
     const observador = new ResizeObserver(([entrada]) => setAncho(entrada.contentRect.width))
     observador.observe(contenedor.current)
     return () => observador.disconnect()
   }, [])
-  const columnas = distribuirConceptos(palabras, ancho)
-  return <div ref={contenedor} aria-label="Nube de palabras" class="mt-10 flex min-h-64 items-start justify-center gap-3">
-    {columnas.map((columna, i) => <ul key={i} class="flex min-w-0 flex-1 flex-col gap-3">
-      {columna.map((p) => <li key={p.texto} title={`${p.cantidad} participaciones`}
-        class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 font-bold leading-tight shadow-sm"
-        style={{ color: p.color, fontSize: `${p.tamano}px`, overflowWrap: 'anywhere' }}>{p.texto}</li>)}
-    </ul>)}
+  useEffect(() => {
+    const actualizar = () => setFuentes((n) => n + 1)
+    document.fonts.addEventListener('loadingdone', actualizar)
+    return () => document.fonts.removeEventListener('loadingdone', actualizar)
+  }, [])
+  useLayoutEffect(() => {
+    if (!contenedor.current || ancho <= 0) return
+    const elementos = contenedor.current.querySelectorAll('[data-nube-palabra]')
+    const medidas = Array.from(elementos, (elemento) => {
+      const rect = elemento.getBoundingClientRect()
+      return { ancho: rect.width, alto: rect.height }
+    })
+    setPosiciones(ubicarConceptos(medidas, ancho))
+  }, [ancho, conceptos, fuentes])
+  const alto = posiciones.reduce((n, p) => Math.max(n, p.y + p.alto), 0)
+  return <div ref={contenedor} aria-label="Nube de palabras" class="relative mt-10 min-h-64" style={{ height: `${alto}px` }}>
+    {conceptos.map((p, i) => <span key={p.texto} data-nube-palabra title={`${p.cantidad} participaciones`}
+      class="absolute block font-bold leading-tight"
+      style={{ color: p.color, fontSize: `${p.tamano}px`, left: `${posiciones[i]?.x ?? 0}px`, top: `${posiciones[i]?.y ?? 0}px`,
+        width: 'max-content', maxWidth: '100%', overflowWrap: 'anywhere', visibility: posiciones[i] ? 'visible' : 'hidden' }}>{p.texto}</span>)}
   </div>
 }
 
