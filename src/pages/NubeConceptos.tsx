@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { supabase, check } from '../lib/supabase'
 import { qrPng } from '../lib/qr'
 import { descargar } from '../lib/download'
-import { agruparConceptos } from '../lib/nubeConceptos'
+import { agruparConceptos, normalizarConcepto } from '../lib/nubeConceptos'
 import { Alert, BTN_PRIMARY, Card, FIELD, Lbl, PageHeader, Spinner, TabBar, confirmar, toast, type TabItem } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { Barra, BtnIcono } from './pdf/comun'
@@ -180,7 +180,7 @@ export function NubeConceptos() {
       {tab === 'participaciones' && <Card title={`Participaciones (${estado.palabras.length})`}>
         {!estado.palabras.length ? <p class="text-sm text-slate-500">Todavía no hay participaciones.</p>
           : <ul class="divide-y divide-slate-100">{estado.palabras.map((p) => <li key={p.id} class="flex items-center gap-3 py-2">
-            <span class="min-w-0 flex-1 break-words text-sm text-slate-700">{p.texto}</span>
+            <span class="min-w-0 flex-1 break-words text-sm text-slate-700">{normalizarConcepto(p.texto) || '(Sin caracteres permitidos)'}</span>
             <BtnIcono icon="trash" solo label={`Eliminar ${p.texto}`} variante="peligro" disabled={busy || !!error} onClick={() => void (async () => {
               if (await confirmar('Eliminar participación', { text: `Se eliminará «${p.texto}».`, ok: 'Eliminar', danger: true })) await accion('quitar', p.id)
             })()} />
@@ -225,10 +225,12 @@ export function NubeParticipar({ acceso }: { acceso: string }) {
     e.preventDefault()
     setBusy(true); setErrorEnvio(''); setResultado('')
     try {
+      const concepto = normalizarConcepto(texto)
+      if (!concepto) throw new Error('Escribí un concepto con letras o números.')
       const clave = `nube-participante:${acceso}`
       let participante = localStorage.getItem(clave)
       if (!participante) { participante = crypto.randomUUID(); localStorage.setItem(clave, participante) }
-      await rpc('nube_enviar', { p_acceso: acceso, p_participante: participante, p_texto: texto })
+      await rpc('nube_enviar', { p_acceso: acceso, p_participante: participante, p_texto: concepto })
       setTexto(''); setResultado('¡Tu concepto fue enviado!')
     } catch (err) { setErrorEnvio(mensaje(err)) } finally { setBusy(false) }
   }
@@ -243,7 +245,12 @@ export function NubeParticipar({ acceso }: { acceso: string }) {
       {!estado && !error && <Spinner />}
       {estado && (abierta ? <form class="mt-6 space-y-4" onSubmit={enviar}>
         <p class="text-sm text-slate-500">{tiempo(estado.finaliza, ahora)} · {estado.multiples ? 'Podés enviar varios conceptos diferentes.' : 'Podés enviar un concepto.'}</p>
-        <Lbl label="Tu concepto"><input class={FIELD} value={texto} onInput={(e) => setTexto(e.currentTarget.value)} maxLength={60} required disabled={busy} placeholder="Escribí tu respuesta" /></Lbl>
+        <Lbl label="Tu concepto"><input class={`${FIELD} uppercase`} value={texto} onInput={(e) => { setTexto(e.currentTarget.value); setErrorEnvio(''); setResultado('') }} onBlur={() => {
+          const normalizado = normalizarConcepto(texto)
+          if (texto.trim() && !normalizado) setErrorEnvio('Escribí un concepto con letras o números.')
+          setTexto(normalizado)
+        }} maxLength={60} required disabled={busy} placeholder="Escribí tu respuesta" /></Lbl>
+        <p class="text-sm text-slate-500">Se guardará en mayúsculas, sin tildes ni símbolos; se conserva la Ñ.</p>
         <button class={`${BTN_PRIMARY} w-full`} disabled={busy || !texto.trim()}><Icon name="send" />{busy ? 'Enviando…' : 'Enviar concepto'}</button>
       </form> : <p class="mt-6 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">La pizarra no está recibiendo palabras en este momento.</p>)}
     </section>

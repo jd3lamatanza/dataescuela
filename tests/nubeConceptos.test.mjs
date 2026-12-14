@@ -1,13 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { agruparConceptos } from '../src/lib/nubeConceptos.ts'
+import { agruparConceptos, normalizarConcepto } from '../src/lib/nubeConceptos.ts'
 
-test('agrupa conceptos sin distinguir mayúsculas y ordena por frecuencia', () => {
+test('normaliza mayúsculas, tildes, espacios y símbolos conservando la Ñ y números', () => {
+  assert.equal(normalizarConcepto('  NiñO  áéíóú ü N\u0303! 2026 😊  '), 'NIÑO AEIOU U Ñ 2026')
+  assert.equal(normalizarConcepto('hola ! mundo'), 'HOLA MUNDO')
+  assert.equal(normalizarConcepto('¿¡🌟?!'), '')
+})
+
+test('agrupa conceptos normalizados y ordena por frecuencia', () => {
   assert.deepEqual(agruparConceptos([
-    { texto: 'Aprender' }, { texto: 'respeto' }, { texto: 'APRENDER' }, { texto: 'RESPETO' }, { texto: 'aprender' },
+    { texto: 'Aprendér!' }, { texto: 'respeto' }, { texto: 'APRENDER' }, { texto: 'RESPETO' }, { texto: 'aprender' }, { texto: '💡' },
   ]), [
-    { texto: 'Aprender', cantidad: 3 },
-    { texto: 'respeto', cantidad: 2 },
+    { texto: 'APRENDER', cantidad: 3 },
+    { texto: 'RESPETO', cantidad: 2 },
   ])
 })
 
