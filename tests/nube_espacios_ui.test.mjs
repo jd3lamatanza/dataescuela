@@ -78,7 +78,7 @@ test('la configuración guarda la opción y no permite modificarla con la pizarr
   assert.equal(checks()[2].props.disabled, true)
 })
 
-test('se puede borrar una consigna sin respuestas y se advierte que también cambia el enlace', async () => {
+test('se puede borrar una consigna sin respuestas y se advierte que el enlace se conserva', async () => {
   const c = componente({ acceso: 'abc', consigna: 'Prueba', palabras: [], abierta: false, vence_en: null })
   const arbol = c.render('NubeConceptos', {})
   const boton = nodos(arbol).find((n) => n.props.label === 'Borrar pizarra')
@@ -86,7 +86,7 @@ test('se puede borrar una consigna sin respuestas y se advierte que también cam
   boton.props.onClick()
   await new Promise((resolve) => setImmediate(resolve))
   assert.match(c.confirmaciones[0].opciones.text, /consigna y la configuración/)
-  assert.match(c.confirmaciones[0].opciones.text, /enlace actual dejará de funcionar/)
+  assert.match(c.confirmaciones[0].opciones.text, /enlace y el QR se conservan/)
   assert.equal(c.llamadas[0].nombre, 'nube_accion')
   assert.equal(c.llamadas[0].datos.p_accion, 'borrar')
 })

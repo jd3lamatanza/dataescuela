@@ -27,7 +27,7 @@ async function rpc<T>(nombre: string, args: Record<string, unknown> = {}): Promi
   return check(await supabase.rpc(nombre, args)) as T
 }
 
-function useEstadoAdmin() {
+function useEstadoAdmin(latido = false) {
   const [estado, setEstado] = useState<Estado | null>(null)
   const [error, setError] = useState('')
   const vigente = useRef(true)
@@ -35,21 +35,38 @@ function useEstadoAdmin() {
   const cargar = async () => {
     const solicitud = ++secuencia.current
     try {
-      const datos = await rpc<Estado>('nube_admin_estado')
-      if (vigente.current && solicitud === secuencia.current) { setEstado(datos); setError('') }
+      const datos = await rpc<Estado | null>('nube_admin_estado')
+      if (vigente.current && solicitud === secuencia.current) {
+        setEstado(datos)
+        setError(datos ? '' : 'No hay una sesión de pizarra activa. Abrí el módulo Nube de Conceptos para activarla.')
+      }
     } catch (e) { if (vigente.current && solicitud === secuencia.current) setError(mensaje(e)) }
   }
   useEffect(() => {
     vigente.current = true
     let consultando = false
+    let consulta: ReturnType<typeof setInterval> | undefined
     const consultar = async () => {
       if (consultando) return
       consultando = true
       try { await cargar() } finally { consultando = false }
     }
-    void consultar()
-    const timer = setInterval(consultar, 500)
-    return () => { vigente.current = false; clearInterval(timer) }
+    // Mientras el módulo está abierto, el latido mantiene vigente el enlace.
+    const latir = async () => {
+      try { await rpc('nube_sala_latido') } catch (e) { if (vigente.current) setError(mensaje(e)) }
+    }
+    void (async () => {
+      if (latido) await latir()
+      if (!vigente.current) return
+      void consultar()
+      consulta = setInterval(consultar, 500)
+    })()
+    const pulso = latido ? setInterval(() => void latir(), 20000) : undefined
+    return () => {
+      vigente.current = false
+      clearInterval(consulta); clearInterval(pulso)
+      if (latido) void rpc('nube_sala_cerrar').catch(() => undefined)
+    }
   }, [])
   return { estado, error, cargar }
 }
@@ -165,7 +182,7 @@ function Configuracion({ estado, guardar, busy }: { estado: Estado; guardar(c: P
     {estado.abierta && <Alert tone="info">Finalizá la pizarra para modificar la configuración.</Alert>}
     <Lbl label="Consigna"><input class={FIELD} value={consigna} maxLength={200} required disabled={busy || estado.abierta} onInput={(e) => setConsigna(e.currentTarget.value)} /></Lbl>
     <Lbl label="Duración en minutos"><input class={FIELD} type="number" min="1" max="1440" step="1" placeholder="Sin límite configurado" value={duracion} disabled={busy || estado.abierta} onInput={(e) => setDuracion(e.currentTarget.value)} /></Lbl>
-    <p class="text-sm text-slate-500">Sin duración configurada, la pizarra permanecerá abierta como máximo hasta su vencimiento. El acceso vence 24 horas después del primer inicio, incluso si se finaliza y se vuelve a iniciar. La limpieza automática se ejecuta cada minuto.</p>
+    <p class="text-sm text-slate-500">Sin duración configurada, la pizarra permanecerá abierta hasta que caduque el enlace. El enlace y todas sus pizarras duran mientras mantengas abierto este módulo, hasta un máximo de 24 horas.</p>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={tiempoReal} disabled={busy || estado.abierta} onChange={(e) => setTiempoReal(e.currentTarget.checked)} /><span><b>Mostrar en tiempo real</b><br />Si está desactivado, las palabras se revelan al finalizar.</span></label>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={multiples} disabled={busy || estado.abierta} onChange={(e) => setMultiples(e.currentTarget.checked)} /><span><b>Permitir múltiples palabras</b><br />Cada navegador puede enviar varios conceptos diferentes.</span></label>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={bloquearEspacios} disabled={busy || estado.abierta} onChange={(e) => setBloquearEspacios(e.currentTarget.checked)} /><span><b>Bloquear espacios</b><br />Cada envío debe contener una sola palabra, sin espacios.</span></label>
@@ -174,7 +191,7 @@ function Configuracion({ estado, guardar, busy }: { estado: Estado; guardar(c: P
 }
 
 export function NubeConceptos() {
-  const { estado, error, cargar } = useEstadoAdmin()
+  const { estado, error, cargar } = useEstadoAdmin(true)
   const [tab, setTab] = useState('pizarra')
   const [busy, setBusy] = useState(false)
   const [errorAccion, setErrorAccion] = useState('')
@@ -196,7 +213,7 @@ export function NubeConceptos() {
           <BtnIcono icon="download" label="Exportar PNG" disabled={busy} onClick={() => visual.current && void ejecutar(() => exportar(visual.current!, 'png'))} />
           <BtnIcono icon="download" label="Exportar PDF" disabled={busy} onClick={() => visual.current && void ejecutar(() => exportar(visual.current!, 'pdf'))} />
           <BtnIcono icon="trash" label="Borrar pizarra" variante="peligro" disabled={busy || !!error || (!estado.consigna && !estado.palabras.length && !estado.abierta)} onClick={() => void (async () => {
-            if (await confirmar('Borrar pizarra', { text: 'Se eliminarán las participaciones, la consigna y la configuración. El enlace actual dejará de funcionar y se generará uno nuevo. Esta acción no se puede deshacer.', ok: 'Borrar', danger: true })) await accion('borrar')
+            if (await confirmar('Borrar pizarra', { text: 'Se eliminarán las participaciones, la consigna y la configuración. El enlace y el QR se conservan. Esta acción no se puede deshacer.', ok: 'Borrar', danger: true })) await accion('borrar')
           })()} />
           <BtnIcono icon="external" label="Abrir proyección" onClick={() => {
             const ventana = window.open(urlProyeccion(), 'nube-proyeccion', 'popup=yes,width=1100,height=800')
@@ -207,9 +224,9 @@ export function NubeConceptos() {
         <PizarraVisual estado={estado} referencia={(n) => { visual.current = n }} />
         <p class="break-all text-sm text-slate-500">Enlace para participar: <a class="text-sky-700 underline" href={urlParticipar(estado.acceso)} target="_blank" rel="noreferrer">{urlParticipar(estado.acceso)}</a></p>
         <p class="text-sm text-slate-500">El enlace es público. El límite de participaciones se controla por navegador y puede evadirse cambiándolo o borrando sus datos.</p>
-        {estado.vence_en && <p class="text-sm text-slate-500">La encuesta se eliminará automáticamente el {new Date(estado.vence_en).toLocaleString()}.</p>}
+        {estado.vence_en && <p class="text-sm text-slate-500">El enlace y todas sus pizarras caducan al salir de este módulo o, como máximo, el {new Date(estado.vence_en).toLocaleString()}.</p>}
       </div>}
-      {tab === 'configuracion' && <Configuracion key={estado.acceso} estado={estado} busy={busy || !!error} guardar={(c) => ejecutar(async () => {
+      {tab === 'configuracion' && <Configuracion estado={estado} busy={busy || !!error} guardar={(c) => ejecutar(async () => {
         await rpc('nube_configurar_v2', { p_consigna: c.consigna, p_duracion: c.duracion, p_tiempo_real: c.tiempo_real, p_multiples: c.multiples, p_bloquear_espacios: c.bloquear_espacios })
         toast.ok('Configuración guardada.')
       })} />}

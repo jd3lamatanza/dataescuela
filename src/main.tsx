@@ -21,7 +21,7 @@ function Router() {
   if (loading) return <Splash />
   if (!user) return <Login />
   if (user.must_change || recoveryPending) return <CambiarClave forced recovery={recoveryPending} />
-  if (path === '/proyeccion-nube') return user.role === 'distrital' ? <NubeProyeccion /> : <ErrorPagina permiso />
+  if (path === '/proyeccion-nube') return user.role === 'distrital' || user.role === 'areal' ? <NubeProyeccion /> : <ErrorPagina permiso />
 
   // Cada módulo valida el rol para abrirse; si no corresponde, 403 visual.
   const mod = [...MODULES].sort((a, b) => b.path.length - a.path.length).find((m) => (m.path === '/' ? path === '/' : path.startsWith(m.path)))
