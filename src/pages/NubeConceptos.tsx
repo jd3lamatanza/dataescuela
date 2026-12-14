@@ -10,9 +10,9 @@ import { Barra, BtnIcono } from './pdf/comun'
 type Palabra = { id: number; texto: string }
 type Estado = {
   acceso: string; consigna: string; duracion: number | null; tiempo_real: boolean
-  multiples: boolean; abierta: boolean; finaliza: string | null; palabras: Palabra[]
+  multiples: boolean; bloquear_espacios: boolean; abierta: boolean; finaliza: string | null; palabras: Palabra[]
 }
-type EstadoPublico = Pick<Estado, 'consigna' | 'multiples' | 'abierta' | 'finaliza'>
+type EstadoPublico = Pick<Estado, 'consigna' | 'multiples' | 'bloquear_espacios' | 'abierta' | 'finaliza'>
 const tabs: TabItem[] = [
   { id: 'pizarra', label: 'Pizarra', icon: 'chat', color: 'sky' },
   { id: 'configuracion', label: 'Configuración', icon: 'settings', color: 'violet' },
@@ -150,14 +150,15 @@ async function exportar(elemento: HTMLElement, tipo: 'png' | 'pdf') {
   descargar(await pdf.save(), 'nube-de-conceptos.pdf', 'application/pdf')
 }
 
-function Configuracion({ estado, guardar, busy }: { estado: Estado; guardar(c: Pick<Estado, 'consigna' | 'duracion' | 'tiempo_real' | 'multiples'>): Promise<void>; busy: boolean }) {
+function Configuracion({ estado, guardar, busy }: { estado: Estado; guardar(c: Pick<Estado, 'consigna' | 'duracion' | 'tiempo_real' | 'multiples' | 'bloquear_espacios'>): Promise<void>; busy: boolean }) {
   const [consigna, setConsigna] = useState(estado.consigna)
   const [duracion, setDuracion] = useState(estado.duracion === null ? '' : String(estado.duracion))
   const [tiempoReal, setTiempoReal] = useState(estado.tiempo_real)
   const [multiples, setMultiples] = useState(estado.multiples)
+  const [bloquearEspacios, setBloquearEspacios] = useState(estado.bloquear_espacios)
   return <Card><form class="space-y-5" onSubmit={(e) => {
     e.preventDefault()
-    void guardar({ consigna, duracion: duracion ? Number(duracion) : null, tiempo_real: tiempoReal, multiples })
+    void guardar({ consigna, duracion: duracion ? Number(duracion) : null, tiempo_real: tiempoReal, multiples, bloquear_espacios: bloquearEspacios })
   }}>
     {estado.abierta && <Alert tone="info">Finalizá la pizarra para modificar la configuración.</Alert>}
     <Lbl label="Consigna"><input class={FIELD} value={consigna} maxLength={200} required disabled={busy || estado.abierta} onInput={(e) => setConsigna(e.currentTarget.value)} /></Lbl>
@@ -165,6 +166,7 @@ function Configuracion({ estado, guardar, busy }: { estado: Estado; guardar(c: P
     <p class="text-sm text-slate-500">Dejá la duración vacía para no establecer límite.</p>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={tiempoReal} disabled={busy || estado.abierta} onChange={(e) => setTiempoReal(e.currentTarget.checked)} /><span><b>Mostrar en tiempo real</b><br />Si está desactivado, las palabras se revelan al finalizar.</span></label>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={multiples} disabled={busy || estado.abierta} onChange={(e) => setMultiples(e.currentTarget.checked)} /><span><b>Permitir múltiples palabras</b><br />Cada navegador puede enviar varios conceptos diferentes.</span></label>
+    <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={bloquearEspacios} disabled={busy || estado.abierta} onChange={(e) => setBloquearEspacios(e.currentTarget.checked)} /><span><b>Bloquear espacios</b><br />Cada envío debe contener una sola palabra, sin espacios.</span></label>
     <button class={BTN_PRIMARY} disabled={busy || estado.abierta}><Icon name="check" />Guardar configuración</button>
   </form></Card>
 }
@@ -205,7 +207,7 @@ export function NubeConceptos() {
         <p class="text-sm text-slate-500">El enlace es público. El límite de participaciones se controla por navegador y puede evadirse cambiándolo o borrando sus datos.</p>
       </div>}
       {tab === 'configuracion' && <Configuracion estado={estado} busy={busy || !!error} guardar={(c) => ejecutar(async () => {
-        await rpc('nube_configurar', { p_consigna: c.consigna, p_duracion: c.duracion, p_tiempo_real: c.tiempo_real, p_multiples: c.multiples })
+        await rpc('nube_configurar_v2', { p_consigna: c.consigna, p_duracion: c.duracion, p_tiempo_real: c.tiempo_real, p_multiples: c.multiples, p_bloquear_espacios: c.bloquear_espacios })
         toast.ok('Configuración guardada.')
       })} />}
       {tab === 'participaciones' && <Card title={`Participaciones (${estado.palabras.length})`}>
@@ -258,6 +260,7 @@ export function NubeParticipar({ acceso }: { acceso: string }) {
     try {
       const concepto = normalizarConcepto(texto)
       if (!concepto) throw new Error('Escribí un concepto con letras o números.')
+      if (estado?.bloquear_espacios && concepto.includes(' ')) throw new Error('Escribí una sola palabra, sin espacios.')
       const clave = `nube-participante:${acceso}`
       let participante = localStorage.getItem(clave)
       if (!participante) { participante = crypto.randomUUID(); localStorage.setItem(clave, participante) }
@@ -276,12 +279,21 @@ export function NubeParticipar({ acceso }: { acceso: string }) {
       {!estado && !error && <Spinner />}
       {estado && (abierta ? <form class="mt-6 space-y-4" onSubmit={enviar}>
         <p class="text-sm text-slate-500">{tiempo(estado.finaliza, ahora)} · {estado.multiples ? 'Podés enviar varios conceptos diferentes.' : 'Podés enviar un concepto.'}</p>
-        <Lbl label="Tu concepto"><input class={`${FIELD} uppercase`} value={texto} onInput={(e) => { setTexto(e.currentTarget.value); setErrorEnvio(''); setResultado('') }} onBlur={() => {
+        <Lbl label="Tu concepto"><input class={`${FIELD} uppercase`} value={texto} onInput={(e) => {
+          const valor = e.currentTarget.value
+          setResultado('')
+          if (estado.bloquear_espacios && /\s/u.test(valor) && !/\s/u.test(texto)) {
+            e.currentTarget.value = texto
+            setErrorEnvio('Escribí una sola palabra, sin espacios.')
+            return
+          }
+          setTexto(valor); setErrorEnvio('')
+        }} onBlur={() => {
           const normalizado = normalizarConcepto(texto)
           if (texto.trim() && !normalizado) setErrorEnvio('Escribí un concepto con letras o números.')
           setTexto(normalizado)
         }} maxLength={60} required disabled={busy} placeholder="Escribí tu respuesta" /></Lbl>
-        <p class="text-sm text-slate-500">Se guardará en mayúsculas, sin tildes ni símbolos; se conserva la Ñ.</p>
+        <p class="text-sm text-slate-500">{estado.bloquear_espacios && 'Solo se permite una palabra sin espacios. '}Se guardará en mayúsculas, sin tildes ni símbolos; se conserva la Ñ.</p>
         <button class={`${BTN_PRIMARY} w-full`} disabled={busy || !texto.trim()}><Icon name="send" />{busy ? 'Enviando…' : 'Enviar concepto'}</button>
       </form> : <p class="mt-6 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">La pizarra no está recibiendo palabras en este momento.</p>)}
     </section>
