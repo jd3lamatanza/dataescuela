@@ -15,6 +15,7 @@ const TABS: TabItem[] = [
   { id: 'email', label: 'Email', icon: 'settings', color: 'sky' },
   { id: 'actas', label: 'Membrete de actas', icon: 'book', color: 'violet' },
   { id: 'gemini', label: 'API Gemini', icon: 'star', color: 'emerald' },
+  { id: 'pin', label: 'PIN de labores', icon: 'shield', color: 'amber' },
 ]
 
 const MODELOS_GEMINI = [
@@ -41,8 +42,44 @@ export function Configuracion() {
     {tab === 'email' ? <>
       {error && <Alert tone="error">{error}</Alert>}
       {loading && !data ? <Spinner /> : data && <Formulario key={JSON.stringify(data.valor)} inicial={data.valor} onGuardado={reload} />}
-    </> : tab === 'actas' ? <Membrete /> : <Gemini />}
+    </> : tab === 'actas' ? <Membrete /> : tab === 'pin' ? <PinLabores /> : <Gemini />}
   </>
+}
+
+function PinLabores() {
+  const { data, error, loading, reload } = useAsync(async () => {
+    const r = await supabase.rpc('labor_pin_configurado')
+    if (r.error) throw r.error
+    return r.data === true
+  }, [])
+  const [anterior, setAnterior] = useState('')
+  const [nuevo, setNuevo] = useState('')
+  const [repetir, setRepetir] = useState('')
+  const [err, setErr] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  if (error) return <Alert tone="error">{error}</Alert>
+  if (loading && data === undefined) return <Spinner />
+  const guardar = async (e: Event) => {
+    e.preventDefault(); setErr('')
+    if (nuevo !== repetir) return setErr('Los PIN nuevos no coinciden.')
+    setGuardando(true)
+    const r = await supabase.rpc('labor_pin_guardar', { p_nuevo: nuevo, p_anterior: data ? anterior : null })
+    setGuardando(false)
+    if (r.error) return setErr(r.error.message)
+    if (r.data) { setAnterior(''); return setErr(String(r.data)) }
+    setAnterior(''); setNuevo(''); setRepetir('')
+    toast.ok('PIN guardado'); reload()
+  }
+  return <Card title="PIN de labores" class="max-w-xl">
+    <p class="mb-4 text-sm text-slate-600">Este PIN se solicita para cambiar el estado de una labor. {data ? 'Ya hay un PIN configurado; para cambiarlo ingresá el actual.' : 'Todavía no hay un PIN configurado: hasta que lo definas no se podrá cambiar el estado de las labores.'} Se guarda cifrado y no se vuelve a mostrar.</p>
+    <form onSubmit={guardar} class="space-y-4">
+      {err && <Alert tone="error">{err}</Alert>}
+      {data && <Lbl label="PIN actual"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={anterior} onInput={(e) => setAnterior(e.currentTarget.value)} /></Lbl>}
+      <Lbl label="PIN nuevo (4 a 8 números)"><input class={FIELD} type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4,8}" maxLength={8} required value={nuevo} onInput={(e) => setNuevo(e.currentTarget.value)} /></Lbl>
+      <Lbl label="Repetir PIN nuevo"><input class={FIELD} type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4,8}" maxLength={8} required value={repetir} onInput={(e) => setRepetir(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : data ? 'Cambiar PIN' : 'Definir PIN'}</button></div>
+    </form>
+  </Card>
 }
 
 function Gemini() {

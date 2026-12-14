@@ -10,21 +10,35 @@ import { Icon } from '../ui/Icon'
 
 export interface Archivo { id: number; nombre: string; mime: string | null; bytes: number | null; drive_file_id: string }
 export interface Labor {
-  id: number; user_id: string; autor: string; fecha: string; motivo: string; acuerdos: string | null; equipo: boolean
+  id: number; user_id: string; autor: string; fecha: string; motivo: string; estado: EstadoLabor; estado_en: string | null; acuerdos: string | null; equipo: boolean
   escuela_historica: string | null; acuerdos_pendientes_historicos: string | null
   lugar: { nombre: string } | null; tipo: { nombre: string } | null; dimension: { nombre: string } | null; evento: { nombre: string } | null
   archivos: Archivo[]; participantes: { user_id: string; nombre: string }[]
 }
+export type EstadoLabor = 'Pendiente' | 'Vista por JD3' | 'Observada' | 'Solicitud de Corrección' | 'Incompleta'
+export const ESTADOS_LABOR: { estado: EstadoLabor; icon: 'clock' | 'check' | 'alert' | 'edit' | 'pie'; color: string; tone: 'slate' | 'green' | 'yellow' | 'orange' | 'pink' }[] = [
+  { estado: 'Pendiente', icon: 'clock', color: 'text-slate-500', tone: 'slate' },
+  { estado: 'Vista por JD3', icon: 'check', color: 'text-emerald-600', tone: 'green' },
+  { estado: 'Observada', icon: 'alert', color: 'text-yellow-500', tone: 'yellow' },
+  { estado: 'Solicitud de Corrección', icon: 'edit', color: 'text-orange-500', tone: 'orange' },
+  { estado: 'Incompleta', icon: 'pie', color: 'text-pink-500', tone: 'pink' },
+]
+const infoEstado = (e: string) => ESTADOS_LABOR.find((x) => x.estado === e) ?? ESTADOS_LABOR[0]
+export const IconoEstadoLabor = ({ estado, class: cls = '' }: { estado: string; class?: string }) => {
+  const i = infoEstado(estado)
+  return <span class={`shrink-0 ${i.color} ${cls}`} title={estado} role="img" aria-label={estado}><Icon name={i.icon} /></span>
+}
+interface Historial { id: number; tipo: 'estado' | 'edicion'; estado: string | null; comentario: string | null; usuario: string; created_at: string }
 interface Cat { id: number; nombre: string }
 interface Insp { user_id: string; nombre: string }
 
-export const SELECT = 'id,user_id,autor,fecha,motivo,acuerdos,equipo,escuela_historica,acuerdos_pendientes_historicos,lugar:catalogos!labores_lugar_id_fkey(nombre),tipo:catalogos!labores_tipo_id_fkey(nombre),dimension:catalogos!labores_dimension_id_fkey(nombre),evento:catalogos!labores_evento_id_fkey(nombre),archivos:labor_archivos(id,nombre,mime,bytes,drive_file_id),participantes:labor_inspectores(user_id,nombre)'
+export const SELECT = 'id,user_id,autor,fecha,motivo,estado,estado_en,acuerdos,equipo,escuela_historica,acuerdos_pendientes_historicos,lugar:catalogos!labores_lugar_id_fkey(nombre),tipo:catalogos!labores_tipo_id_fkey(nombre),dimension:catalogos!labores_dimension_id_fkey(nombre),evento:catalogos!labores_evento_id_fkey(nombre),archivos:labor_archivos(id,nombre,mime,bytes,drive_file_id),participantes:labor_inspectores(user_id,nombre)'
 const fmt = (d: string) => new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z'))
 const tam = (b: number | null) => (b == null ? '' : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`)
 const COLS = [['lugar', 'labor_lugar', 'Lugar'], ['tipo', 'labor_tipo', 'Tipo'], ['dimension', 'labor_dimension', 'Dimensión'], ['evento', 'labor_evento', 'Evento']] as const
 
-interface Filtros { q: string; insp: string; lugar: string; tipo: string; dimension: string; evento: string; desde: string; hasta: string }
-const VACIO: Filtros = { q: '', insp: '', lugar: '', tipo: '', dimension: '', evento: '', desde: '', hasta: '' }
+interface Filtros { estado: string; q: string; insp: string; lugar: string; tipo: string; dimension: string; evento: string; desde: string; hasta: string }
+const VACIO: Filtros = { estado: '', q: '', insp: '', lugar: '', tipo: '', dimension: '', evento: '', desde: '', hasta: '' }
 
 /** Construye la consulta filtrada (sin rango); la usan el listado paginado y la exportación. */
 async function consulta(f: Filtros) {
@@ -35,6 +49,7 @@ async function consulta(f: Filtros) {
     const ids = (data ?? []).map((r) => r.labor_id)
     q = q.or(ids.length ? `user_id.eq.${f.insp},id.in.(${ids.join(',')})` : `user_id.eq.${f.insp}`)
   }
+  if (f.estado) q = q.eq('estado', f.estado)
   for (const [k] of COLS) if (f[k]) q = q.eq(`${k}_id`, Number(f[k]))
   if (f.desde) q = q.gte('fecha', f.desde)
   if (f.hasta) q = q.lte('fecha', f.hasta)
@@ -113,6 +128,7 @@ export function Labores() {
       <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <input class={FIELD} type="search" placeholder={distrito ? 'Buscar motivo o inspector' : 'Buscar por motivo'} value={f.q} onInput={set('q')} aria-label="Buscar" />
         {distrito && <select class={FIELD} value={f.insp} onChange={set('insp')} aria-label="Inspector"><option value="">Inspector: todos</option>{(insps.data ?? []).map((i) => <option value={i.user_id}>{i.nombre}</option>)}</select>}
+        <select class={FIELD} value={f.estado} onChange={set('estado')} aria-label="Estado"><option value="">Estado: todos</option>{ESTADOS_LABOR.map((e) => <option value={e.estado}>{e.estado}</option>)}</select>
         {COLS.map(([k, c, l]) => sel(k, c, l))}
         <Lbl label="Desde"><input class={FIELD} type="date" value={f.desde} onInput={set('desde')} /></Lbl>
         <Lbl label="Hasta"><input class={FIELD} type="date" value={f.hasta} onInput={set('hasta')} /></Lbl>
@@ -128,11 +144,12 @@ export function Labores() {
         {lista.loading && !data ? <Spinner /> : !data?.rows.length ? <EmptyState title="Sin labores" text="No hay labores con esos criterios." /> : (
           <ul class="divide-y divide-slate-100">
             {data.rows.map((l) => (
-              <li key={l.id} class="flex items-center gap-2 p-3">
+              <li key={l.id} class="flex items-center gap-3 p-3">
+                <IconoEstadoLabor estado={l.estado} class="mt-0.5 self-start" />
                 <button type="button" class="min-w-0 flex-1 text-left" onClick={() => abrir(l)}>
                   <span class="block truncate font-medium text-slate-900">{l.motivo}</span>
                   <span class="block truncate text-xs text-slate-500">{fmt(l.fecha)} · {l.evento?.nombre} · {l.lugar?.nombre}{distrito || l.user_id !== user?.id ? ` · ${l.autor}` : ''}</span>
-                  <span class="mt-1 flex flex-wrap gap-1"><Badge tone={l.tipo?.nombre === 'Emergente' ? 'red' : 'blue'}>{l.tipo?.nombre}</Badge>{l.equipo && <Badge tone="amber">Equipo</Badge>}{l.archivos.length > 0 && <Badge>{l.archivos.length} archivo(s)</Badge>}</span>
+                  <span class="mt-1 flex flex-wrap gap-1"><Badge tone={infoEstado(l.estado).tone}>{l.estado}</Badge><Badge tone={l.tipo?.nombre === 'Emergente' ? 'red' : 'blue'}>{l.tipo?.nombre}</Badge>{l.equipo && <Badge tone="amber">Equipo</Badge>}{l.archivos.length > 0 && <Badge>{l.archivos.length} archivo(s)</Badge>}</span>
                 </button>
                 {!distrito && l.user_id === user?.id && <RowMenu items={menu(l)} />}
               </li>
@@ -142,12 +159,18 @@ export function Labores() {
       </Card>
       <Pager page={page} total={data?.total ?? 0} onPage={(p) => setParams({ page: p > 1 ? p : null })} />
       {edit && <FormularioLabor item={edit} cats={cats.data ?? []} onClose={() => setEdit(null)} onDone={() => { setEdit(null); lista.reload() }} />}
-      {ver && <Detalle l={ver} propia={ver.user_id === user?.id} onClose={cerrar} />}
+      {ver && <Detalle l={ver} propia={ver.user_id === user?.id} distrito={distrito} onClose={cerrar} onEstado={(e) => { setVer({ ...ver, estado: e }); lista.reload() }} />}
     </>
   )
 }
 
-function Detalle({ l, propia, onClose }: { l: Labor; propia: boolean; onClose(): void }) {
+function Detalle({ l, propia, distrito, onClose, onEstado }: { l: Labor; propia: boolean; distrito: boolean; onClose(): void; onEstado(e: EstadoLabor): void }) {
+  const [cambiar, setCambiar] = useState(false)
+  const historial = useAsync(async () => {
+    const { data, error } = await supabase.from('labor_historial').select('id,tipo,estado,comentario,usuario,created_at').eq('labor_id', l.id).order('id', { ascending: false })
+    if (error) throw error
+    return data as Historial[]
+  }, [l.id, l.estado])
   const [prev, setPrev] = useState<{ nombre: string; url: string; img: boolean } | null>(null)
   useEffect(() => () => { if (prev) URL.revokeObjectURL(prev.url) }, [prev])
   const ver = async (a: Archivo) => {
@@ -158,6 +181,11 @@ function Detalle({ l, propia, onClose }: { l: Labor; propia: boolean; onClose():
   return (
     <>
       <Modal title={l.motivo} onClose={onClose} wide>
+        <div class="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
+          <IconoEstadoLabor estado={l.estado} class="size-6" />
+          <Badge tone={infoEstado(l.estado).tone}>{l.estado}</Badge>
+          {distrito && <button type="button" class={`${BTN_SECONDARY} ml-auto`} onClick={() => setCambiar(true)}><Icon name="edit" />Cambiar estado</button>}
+        </div>
         <dl class="grid gap-3 text-sm sm:grid-cols-2">
           {dato('Fecha', fmt(l.fecha))}{dato('Inspector', l.autor)}{dato('Evento', l.evento?.nombre)}{dato('Lugar', l.lugar?.nombre)}{dato('Tipo', l.tipo?.nombre)}{dato('Dimensión', l.dimension?.nombre)}
           {l.escuela_historica && dato('Escuela (registro histórico)', l.escuela_historica)}
@@ -177,8 +205,24 @@ function Detalle({ l, propia, onClose }: { l: Labor; propia: boolean; onClose():
             ))}
           </ul>
         )}
+        <h3 class="mb-1 mt-4 text-sm font-semibold text-slate-700">Historial de estados y comentarios</h3>
+        {historial.error ? <Alert tone="error">{historial.error}</Alert> : !historial.data?.length ? <p class="text-sm text-slate-500">Sin movimientos.</p> : (
+          <ul class="space-y-2">
+            {historial.data.map((h) => (
+              <li key={h.id} class="flex gap-2 rounded-md border border-slate-200 p-2 text-sm">
+                <IconoEstadoLabor estado={h.estado ?? 'Pendiente'} class="mt-0.5" />
+                <div class="min-w-0 flex-1">
+                  <p class="font-medium text-slate-800">{h.tipo === 'edicion' ? 'Editada · vuelve a Pendiente' : h.estado}</p>
+                  {h.comentario && <p class="whitespace-pre-line text-slate-600">{h.comentario}</p>}
+                  <p class="text-xs text-slate-400">{h.usuario} · {new Date(h.created_at).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
         {propia && <p class="mt-3 text-xs text-slate-400">Podés editarla o eliminarla desde el menú de la lista.</p>}
       </Modal>
+      {cambiar && <CambiarEstado l={l} onClose={() => setCambiar(false)} onDone={(e) => { setCambiar(false); onEstado(e) }} />}
       {prev && (
         <Modal title={prev.nombre} onClose={() => setPrev(null)} wide>
           {prev.img ? <img src={prev.url} alt={prev.nombre} class="mx-auto max-h-[70vh] rounded" /> : <iframe src={prev.url} title={prev.nombre} class="h-[70vh] w-full rounded border border-slate-200" />}
@@ -186,6 +230,32 @@ function Detalle({ l, propia, onClose }: { l: Labor; propia: boolean; onClose():
       )}
     </>
   )
+}
+
+function CambiarEstado({ l, onClose, onDone }: { l: Labor; onClose(): void; onDone(e: EstadoLabor): void }) {
+  const [estado, setEstado] = useState<EstadoLabor>(l.estado)
+  const [comentario, setComentario] = useState('')
+  const [pin, setPin] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const requiere = estado !== 'Vista por JD3'
+  const submit = async (e: Event) => {
+    e.preventDefault(); setErr(''); setBusy(true)
+    const { data, error } = await supabase.rpc('labor_estado_cambiar', { p_id: l.id, p_estado: estado, p_comentario: comentario, p_pin: pin })
+    setBusy(false)
+    if (error) return setErr(error.message)
+    if (data) { setPin(''); return setErr(String(data)) }
+    toast.ok('Estado actualizado'); onDone(estado)
+  }
+  return <Modal title="Cambiar estado de la labor" onClose={busy ? () => {} : onClose}>
+    <form onSubmit={submit} class="space-y-4">
+      {err && <Alert tone="error">{err}</Alert>}
+      <Lbl label="Estado"><select class={FIELD} value={estado} onChange={(e) => setEstado(e.currentTarget.value as EstadoLabor)}>{ESTADOS_LABOR.map((x) => <option value={x.estado}>{x.estado}</option>)}</select></Lbl>
+      <Lbl label={requiere ? 'Comentario (obligatorio)' : 'Comentario (opcional)'}><textarea class={`${FIELD} min-h-24 py-2`} value={comentario} maxLength={2000} required={requiere} onInput={(e) => setComentario(e.currentTarget.value)} /></Lbl>
+      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY} disabled={busy}><Icon name="check" />{busy ? 'Guardando…' : 'Confirmar'}</button></div>
+    </form>
+  </Modal>
 }
 
 export function FormularioLabor({ item, cats, adjunto, onClose, onDone }: { item: Partial<Labor>; cats: (Cat & { coleccion: string })[]; adjunto?: File; onClose(): void; onDone(id: number): void }) {
