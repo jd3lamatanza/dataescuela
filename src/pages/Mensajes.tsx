@@ -17,6 +17,7 @@ interface Destino { buzon: string; nombre: string; rol?: string }
 interface Adjunto { id: number; nombre: string; bytes: number }
 interface Fila { id: number; carpeta: 'recibidos' | 'enviados'; autor: string; asunto: string; cuerpo: string; fecha: string; leido: boolean; destacado: boolean; archivado: boolean; papelera: boolean; adjuntos: number; total: number }
 interface Detalle { id: number; autor: string; autor_buzon: string; asunto: string; cuerpo: string; fecha: string; destinatarios: Destino[]; adjuntos: Adjunto[] }
+interface Hilo extends Detalle { propio: boolean }
 interface Borrador { id: number | null; asunto: string; cuerpo: string; destinatarios: string[]; respuesta_a: number | null; actualizado_en?: string; total?: number }
 const vacio = (): Borrador => ({ id: null, asunto: '', cuerpo: '', destinatarios: [], respuesta_a: null })
 const fecha = (s: string) => new Date(s).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
@@ -49,7 +50,8 @@ export function Mensajes() {
   const [borradores, setBorradores] = useState<Borrador[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [abierto, setAbierto] = useState<{ item: Fila; detalle: Detalle } | null>(null)
+  const [abierto, setAbierto] = useState<{ item: Fila; detalle: Detalle; hilo: Hilo[] } | null>(null)
+  const [expandidos, setExpandidos] = useState<number[]>([])
   const [escribir, setEscribir] = useState<Borrador | null>(null)
   const [destinos, setDestinos] = useState<Destino[]>([])
   const [extra, setExtra] = useState<Destino[]>([])
@@ -77,7 +79,7 @@ export function Mensajes() {
 
   const cambiarCarpeta = (v: Carpeta) => { setCarpeta(v); setPagina(0); setAbierto(null); setEscribir(null) }
   const ver = async (item: Fila) => {
-    try { const detalle = await rpc<Detalle>('correo_detalle', { p_id: item.id, p_carpeta: item.carpeta }); setAbierto({ item, detalle }); actualizar() }
+    try { const detalle = await rpc<Detalle>('correo_detalle', { p_id: item.id, p_carpeta: item.carpeta }); const hilo = await rpc<Hilo[]>('correo_hilo', { p_id: item.id }); setExpandidos([item.id, hilo[hilo.length - 1]?.id ?? item.id]); setAbierto({ item, detalle, hilo }); actualizar() }
     catch (e) { avisar(e) }
   }
   const accion = async (item: Fila, a: string) => {
@@ -121,9 +123,24 @@ export function Mensajes() {
     {escribir ? <Redactar inicial={escribir} destinos={destinos} extra={extra} onClose={() => { setEscribir(null); actualizar() }} onSent={() => { setEscribir(null); cambiarCarpeta('enviados'); actualizar() }} descarga={descarga} /> :
       abierto ? <Card title={abierto.detalle.asunto}>
         <div class="space-y-4">
-          <div class="rounded-lg bg-slate-50 p-4 text-sm text-slate-600"><p><strong>De:</strong> {abierto.detalle.autor}</p><p><strong>Para:</strong> {abierto.detalle.destinatarios.map((d) => d.nombre).join(', ')}</p><p class="mt-1 text-xs">{fecha(abierto.detalle.fecha)}</p></div>
-          <p class="whitespace-pre-wrap text-sm">{abierto.detalle.cuerpo}</p>
-          {abierto.detalle.adjuntos.map((a) => <button class={`${BTN_SECONDARY} mr-2`} onClick={() => descarga(a)} key={a.id}><Icon name="download" class="size-4" />Descargar {a.nombre} ({(a.bytes / 1048576).toFixed(2)} MB)</button>)}
+          {abierto.hilo.length > 1 && <p class="text-xs font-medium text-slate-500">Conversación · {abierto.hilo.length} mensajes</p>}
+          <ol class="space-y-2">
+            {abierto.hilo.map((m) => {
+              const abiertoMsg = expandidos.includes(m.id)
+              return <li key={m.id} class={`rounded-lg border ${m.id === abierto.detalle.id ? 'border-sky-300' : 'border-slate-200'}`}>
+                <button type="button" aria-expanded={abiertoMsg} class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50" onClick={() => setExpandidos(abiertoMsg ? expandidos.filter((x) => x !== m.id) : [...expandidos, m.id])}>
+                  <span class={`flex size-9 shrink-0 items-center justify-center rounded-full ${m.propio ? 'bg-emerald-100 text-emerald-700' : 'bg-sky-100 text-sky-700'}`}><Icon name="mail-open" class="size-4" /></span>
+                  <span class="min-w-0 flex-1"><span class="block truncate text-sm font-semibold text-slate-900">{m.propio ? 'Yo' : m.autor}</span>{!abiertoMsg && <span class="block truncate text-xs text-slate-500">{m.cuerpo}</span>}</span>
+                  <span class="shrink-0 text-xs text-slate-500">{fecha(m.fecha)}</span>
+                </button>
+                {abiertoMsg && <div class="space-y-3 border-t border-slate-100 px-4 py-3">
+                  <p class="text-xs text-slate-500"><strong>De:</strong> {m.autor} · <strong>Para:</strong> {m.destinatarios.map((d) => d.nombre).join(', ')}</p>
+                  <p class="whitespace-pre-wrap text-sm">{m.cuerpo}</p>
+                  {m.adjuntos.map((a) => <button class={`${BTN_SECONDARY} mr-2`} onClick={() => descarga(a)} key={a.id}><Icon name="download" class="size-4" />Descargar {a.nombre} ({(a.bytes / 1048576).toFixed(2)} MB)</button>)}
+                </div>}
+              </li>
+            })}
+          </ol>
           <div class="flex flex-wrap gap-2">
             <button class={BTN_SECONDARY} onClick={() => setAbierto(null)}><Icon name="chevl" class="size-4" />Volver</button>
             {abierto.item.carpeta === 'recibidos' && <><button class={BTN_PRIMARY} onClick={() => responder('autor')}><Icon name="reply" class="size-4" />Responder</button><button class={BTN_SECONDARY} onClick={() => responder('todos')}><Icon name="users" class="size-4" />Responder a todos</button></>}
@@ -142,7 +159,7 @@ export function Mensajes() {
         </div>
         {loading ? <Spinner /> : <>
           {carpeta === 'borradores' ?           <div class="divide-y divide-slate-100">{borradores.map((d) => <button key={d.id} class="block w-full px-3 py-3 text-left hover:bg-slate-50" onClick={async () => { try { const miBuzon = user?.role === 'distrital' ? 'jd3' : user?.id; setExtra(d.respuesta_a ? (await rpc<Destino[]>('correo_participantes', { p_id: d.respuesta_a })).filter((p) => p.buzon !== miBuzon && (user?.role !== 'eoe' || destinos.some((destino) => destino.buzon === p.buzon))) : []); setEscribir(d) } catch (e) { avisar(e) } }}><strong>{d.asunto || '(Sin asunto)'}</strong><span class="block text-xs text-slate-500">{d.actualizado_en && fecha(d.actualizado_en)}</span></button>)}</div> :
-            <div class="divide-y divide-slate-100">{filas.map((m) => <button key={`${m.id}-${m.carpeta}`} onClick={() => ver(m)} class={`flex w-full gap-3 px-3 py-4 text-left hover:bg-slate-50 ${!m.leido ? 'bg-sky-50' : ''}`}><span class={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${!m.leido ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}`}><Icon name={m.leido ? 'mail' : 'inbox'} class="size-4" /></span><span class="min-w-0 flex-1"><span class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm"><span class={`min-w-0 truncate text-slate-900 ${!m.leido ? 'font-bold' : 'font-medium'}`}>{m.autor}</span><span class="shrink-0 text-xs text-slate-500">{fecha(m.fecha)}</span></span><span class={`mt-0.5 flex items-center gap-1 text-sm text-slate-900 ${!m.leido ? 'font-semibold' : ''}`}>{m.destacado && <Icon name="star" class="size-4 shrink-0 text-amber-600" />}<span class="truncate">{m.asunto}</span></span><span class="mt-1 block truncate text-xs text-slate-500">{m.cuerpo}{m.adjuntos ? ` · ${m.adjuntos} adjunto(s)` : ''}</span></span></button>)}</div>}
+            <div class="divide-y divide-slate-100">{filas.map((m) => <button key={`${m.id}-${m.carpeta}`} onClick={() => ver(m)} class={`flex w-full gap-3 px-3 py-4 text-left hover:bg-slate-50 ${!m.leido ? 'bg-sky-50' : ''}`}><span class={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${!m.leido ? 'bg-sky-100 text-sky-700' : 'bg-slate-100 text-slate-500'}`}><Icon name={m.leido ? 'mail-open' : 'mail'} class="size-4" /></span><span class="min-w-0 flex-1"><span class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm"><span class={`min-w-0 truncate text-slate-900 ${!m.leido ? 'font-bold' : 'font-medium'}`}>{m.autor}</span><span class="shrink-0 text-xs text-slate-500">{fecha(m.fecha)}</span></span><span class={`mt-0.5 flex items-center gap-1 text-sm text-slate-900 ${!m.leido ? 'font-semibold' : ''}`}>{m.destacado && <Icon name="star" class="size-4 shrink-0 text-amber-600" />}<span class="truncate">{m.asunto}</span></span><span class="mt-1 block truncate text-xs text-slate-500">{m.cuerpo}{m.adjuntos ? ` · ${m.adjuntos} adjunto(s)` : ''}</span></span></button>)}</div>}
           {total === 0 && <div class="flex flex-col items-center gap-2 py-10 text-center text-sm text-slate-500"><span class="rounded-full bg-sky-50 p-3 text-sky-600"><Icon name="inbox" class="size-6" /></span><p>No hay mensajes para mostrar.</p></div>}
           <div class="mt-4 flex items-center justify-between gap-3 text-sm"><button class={BTN_SECONDARY} disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}>Anterior</button><span>{total ? `${pagina * 20 + 1}–${Math.min((pagina + 1) * 20, total)} de ${total}` : 'Sin resultados'}</span><button class={BTN_SECONDARY} disabled={(pagina + 1) * 20 >= total} onClick={() => setPagina(pagina + 1)}>Siguiente</button></div>
         </>}
