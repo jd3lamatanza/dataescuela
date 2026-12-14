@@ -258,6 +258,18 @@ function CambiarEstado({ l, onClose, onDone }: { l: Labor; onClose(): void; onDo
   </Modal>
 }
 
+/** Pregunta si se crea un evento en la Agenda Anticipada con la fecha de la labor (aunque esté atrasada). */
+async function ofrecerAgenda(v: { fecha: string; lugar: string; evento: string; motivo: string; acuerdos: string }, cats: (Cat & { coleccion: string })[], laborId: number) {
+  const nombre = (c: string, id: string) => cats.find((x) => x.coleccion === c && String(x.id) === id)?.nombre ?? ''
+  const evento = nombre('labor_evento', v.evento)
+  const ok = await confirmar('¿Crear evento en la Agenda Anticipada?', { text: `Se agrega “${evento}” el ${fmt(v.fecha)} a tu agenda con los datos de esta labor.`, ok: 'Crear evento' })
+  if (!ok) return
+  const titulo = `${evento}: ${v.motivo.trim()}`.slice(0, 150)
+  const { error } = await supabase.rpc('agenda_guardar_hora', { p_id: null, p_titulo: titulo, p_fecha: v.fecha, p_lugar: nombre('labor_lugar', v.lugar), p_desc: v.motivo.trim().slice(0, 2000), p_hora: null })
+  if (error) toast.error(`La labor se guardó, pero no se pudo crear el evento: ${error.message}`)
+  else toast.ok(`Evento creado en la Agenda Anticipada (labor #${laborId})`)
+}
+
 export function FormularioLabor({ item, cats, adjunto, onClose, onDone }: { item: Partial<Labor>; cats: (Cat & { coleccion: string })[]; adjunto?: File; onClose(): void; onDone(id: number): void }) {
   const hoy = new Date().toISOString().slice(0, 10)
   const idDe = (c: string, n?: string) => String(cats.find((x) => x.coleccion === c && x.nombre === n)?.id ?? '')
@@ -302,7 +314,9 @@ export function FormularioLabor({ item, cats, adjunto, onClose, onDone }: { item
         setNuevos((actuales) => actuales.filter((f) => f !== subido))
       }
       if (nuevos.length) await sincronizarLabor(id as number)
-      toast.ok(item.id ? 'Labor actualizada' : 'Labor creada'); onDone(id as number)
+      toast.ok(item.id ? 'Labor actualizada' : 'Labor creada')
+      if (!item.id) await ofrecerAgenda(v, cats, id as number)
+      onDone(id as number)
     } catch (ex) {
       setBusy(null); setErr(`La labor se guardó, pero falló Drive: ${ex instanceof Error ? ex.message : 'error'}. Reintentá desde este formulario o abrila desde la lista.`)
     }
