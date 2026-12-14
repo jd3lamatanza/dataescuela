@@ -51,6 +51,7 @@ function IconoEstado({ estado, sinAbrir }: { estado: string; sinAbrir?: boolean 
     {sinAbrir && <span class="absolute -right-1 -top-1 size-2.5 rounded-full bg-sky-500 ring-2 ring-white" />}
   </span>
 }
+const ESTADOS_FILTRO = ['Pendiente', 'En proceso', 'Enviada a SAD', 'Devuelta para Corrección', 'Finalizada', 'Rechazada']
 const estadoTexto = (estado: string) => estado === 'Finalizada' ? 'Aprobada' : estado
 const titulo = (r: { cargo_cubrir: string; escuela_cubrir_nombre: string; docente_nombre: string }) =>
   [r.cargo_cubrir, r.escuela_cubrir_nombre, r.docente_nombre].filter(Boolean).join(' · ')
@@ -132,11 +133,36 @@ function Listado({ distrito }: { distrito: boolean }) {
   const [buscar, setBuscar] = useState('')
   const [pagina, setPagina] = useState(1)
   const [tamano, setTamano] = useState(20)
+  const [fEstado, setFEstado] = useState('')
+  const [fInspector, setFInspector] = useState('')
+  const [fTipo, setFTipo] = useState('')
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
+  const [soloSinAbrir, setSoloSinAbrir] = useState(false)
+  const [orden, setOrden] = useState('fecha-desc')
   const [editar, setEditar] = useState<Disposicion | 'nuevo' | null>(null)
+  const inspectores = useMemo(() => [...new Set((data?.registros ?? []).map((r) => r.inspector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')), [data])
+  const tipos = useMemo(() => [...new Set((data?.registros ?? []).map((r) => r.tipo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')), [data])
+  const hayFiltros = !!(fEstado || fInspector || fTipo || desde || hasta || soloSinAbrir)
   const registros = useMemo(() => {
     const q = normalizar(buscar)
-    return (data?.registros ?? []).filter((r) => !q || normalizar([r.id, r.inspector, r.docente_nombre, r.escuela_cubrir_clave, r.escuela_cubrir_nombre, r.escuela_base_clave, r.escuela_base_nombre, r.tipo, r.motivo, r.estado].join(' ')).includes(q))
-  }, [data, buscar])
+    // Las fechas se comparan por día en horario argentino
+    const dia = (s: string) => new Date(s).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+    const lista = (data?.registros ?? []).filter((r) => (!q || normalizar([r.id, r.inspector, r.docente_nombre, r.escuela_cubrir_clave, r.escuela_cubrir_nombre, r.escuela_base_clave, r.escuela_base_nombre, r.tipo, r.motivo, r.estado].join(' ')).includes(q))
+      && (!fEstado || r.estado === fEstado) && (!fInspector || r.inspector === fInspector) && (!fTipo || r.tipo === fTipo)
+      && (!desde || dia(r.fecha_registro) >= desde) && (!hasta || dia(r.fecha_registro) <= hasta)
+      && (!soloSinAbrir || (!!r.creado_areal && !r.leida_at)))
+    const txt = (f: (r: Disposicion) => string) => (a: Disposicion, b: Disposicion) => f(a).localeCompare(f(b), 'es') || b.id - a.id
+    const orden_: Record<string, (a: Disposicion, b: Disposicion) => number> = {
+      'fecha-desc': (a, b) => b.fecha_registro.localeCompare(a.fecha_registro) || b.id - a.id,
+      'fecha-asc': (a, b) => a.fecha_registro.localeCompare(b.fecha_registro) || a.id - b.id,
+      escuela: txt((r) => r.escuela_cubrir_nombre),
+      docente: txt((r) => r.docente_nombre),
+      inspector: txt((r) => r.inspector),
+      estado: txt((r) => ESTADOS_FILTRO.indexOf(r.estado).toString().padStart(2, '0')),
+    }
+    return lista.sort(orden_[orden] ?? orden_['fecha-desc'])
+  }, [data, buscar, fEstado, fInspector, fTipo, desde, hasta, soloSinAbrir, orden])
   const totalPaginas = Math.max(1, Math.ceil(registros.length / tamano))
   const actual = Math.min(pagina, totalPaginas)
   const abrir = async (r: Disposicion) => {
@@ -163,6 +189,32 @@ function Listado({ distrito }: { distrito: boolean }) {
         <select class={FIELD} aria-label="Resultados por página" value={tamano} onChange={(e) => { setTamano(Number(e.currentTarget.value)); setPagina(1) }}>
           {[10, 20, 50, 100].map((n) => <option value={n}>{n} por página</option>)}
         </select>
+      </div>
+      <div class="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <select class={FIELD} aria-label="Filtrar por estado" value={fEstado} onChange={(e) => { setFEstado(e.currentTarget.value); setPagina(1) }}>
+          <option value="">Todos los estados</option>
+          {ESTADOS_FILTRO.map((e) => <option key={e} value={e}>{estadoTexto(e)}</option>)}
+        </select>
+        <select class={FIELD} aria-label="Filtrar por inspector" value={fInspector} onChange={(e) => { setFInspector(e.currentTarget.value); setPagina(1) }}>
+          <option value="">Todos los inspectores</option>
+          {inspectores.map((i) => <option key={i} value={i}>{i}</option>)}
+        </select>
+        <select class={FIELD} aria-label="Filtrar por tipo" value={fTipo} onChange={(e) => { setFTipo(e.currentTarget.value); setPagina(1) }}>
+          <option value="">Todos los tipos</option>
+          {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <select class={FIELD} aria-label="Ordenar" value={orden} onChange={(e) => { setOrden(e.currentTarget.value); setPagina(1) }}>
+          <option value="fecha-desc">Más recientes primero</option>
+          <option value="fecha-asc">Más antiguas primero</option>
+          <option value="estado">Por estado</option>
+          <option value="escuela">Escuela (A-Z)</option>
+          <option value="docente">Docente (A-Z)</option>
+          <option value="inspector">Inspector (A-Z)</option>
+        </select>
+        <input class={FIELD} type="date" aria-label="Registrada desde" title="Registrada desde" value={desde} max={hasta || undefined} onInput={(e) => { setDesde(e.currentTarget.value); setPagina(1) }} />
+        <input class={FIELD} type="date" aria-label="Registrada hasta" title="Registrada hasta" value={hasta} min={desde || undefined} onInput={(e) => { setHasta(e.currentTarget.value); setPagina(1) }} />
+        {distrito && <label class="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={soloSinAbrir} onChange={(e) => { setSoloSinAbrir(e.currentTarget.checked); setPagina(1) }} />Solo sin abrir</label>}
+        {hayFiltros && <button type="button" class={BTN_SECONDARY} onClick={() => { setFEstado(''); setFInspector(''); setFTipo(''); setDesde(''); setHasta(''); setSoloSinAbrir(false); setPagina(1) }}><Icon name="x" />Limpiar filtros</button>}
       </div>
       {!registros.length ? <EmptyState title="Sin disposiciones" text="No hay registros con esos criterios." /> : <Card>
         <ul class="-my-4 divide-y divide-slate-200">
