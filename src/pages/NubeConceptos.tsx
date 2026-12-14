@@ -10,7 +10,8 @@ import { Barra, BtnIcono } from './pdf/comun'
 type Palabra = { id: number; texto: string }
 type Estado = {
   acceso: string; consigna: string; duracion: number | null; tiempo_real: boolean
-  multiples: boolean; bloquear_espacios: boolean; abierta: boolean; finaliza: string | null; palabras: Palabra[]
+  multiples: boolean; bloquear_espacios: boolean; abierta: boolean; finaliza: string | null
+  vence_en: string | null; palabras: Palabra[]
 }
 type EstadoPublico = Pick<Estado, 'consigna' | 'multiples' | 'bloquear_espacios' | 'abierta' | 'finaliza'>
 const tabs: TabItem[] = [
@@ -71,6 +72,7 @@ function useQr(id: string) {
   const [error, setError] = useState('')
   useEffect(() => {
     let activo = true
+    setQr(''); setError('')
     qrPng(urlParticipar(id)).then((v) => { if (activo) setQr(v) }).catch((e) => { if (activo) setError(mensaje(e)) })
     return () => { activo = false }
   }, [id])
@@ -162,8 +164,8 @@ function Configuracion({ estado, guardar, busy }: { estado: Estado; guardar(c: P
   }}>
     {estado.abierta && <Alert tone="info">Finalizá la pizarra para modificar la configuración.</Alert>}
     <Lbl label="Consigna"><input class={FIELD} value={consigna} maxLength={200} required disabled={busy || estado.abierta} onInput={(e) => setConsigna(e.currentTarget.value)} /></Lbl>
-    <Lbl label="Duración en minutos"><input class={FIELD} type="number" min="1" max="1440" step="1" placeholder="Sin límite de tiempo" value={duracion} disabled={busy || estado.abierta} onInput={(e) => setDuracion(e.currentTarget.value)} /></Lbl>
-    <p class="text-sm text-slate-500">Dejá la duración vacía para no establecer límite.</p>
+    <Lbl label="Duración en minutos"><input class={FIELD} type="number" min="1" max="1440" step="1" placeholder="Sin límite configurado" value={duracion} disabled={busy || estado.abierta} onInput={(e) => setDuracion(e.currentTarget.value)} /></Lbl>
+    <p class="text-sm text-slate-500">Sin duración configurada, la pizarra permanecerá abierta como máximo hasta su vencimiento. El acceso vence 24 horas después del primer inicio, incluso si se finaliza y se vuelve a iniciar. La limpieza automática se ejecuta cada minuto.</p>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={tiempoReal} disabled={busy || estado.abierta} onChange={(e) => setTiempoReal(e.currentTarget.checked)} /><span><b>Mostrar en tiempo real</b><br />Si está desactivado, las palabras se revelan al finalizar.</span></label>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={multiples} disabled={busy || estado.abierta} onChange={(e) => setMultiples(e.currentTarget.checked)} /><span><b>Permitir múltiples palabras</b><br />Cada navegador puede enviar varios conceptos diferentes.</span></label>
     <label class="flex items-start gap-3 text-sm text-slate-700"><input class="mt-1" type="checkbox" checked={bloquearEspacios} disabled={busy || estado.abierta} onChange={(e) => setBloquearEspacios(e.currentTarget.checked)} /><span><b>Bloquear espacios</b><br />Cada envío debe contener una sola palabra, sin espacios.</span></label>
@@ -193,8 +195,8 @@ export function NubeConceptos() {
           <BtnIcono icon="ban" label="Finalizar" disabled={busy || !!error || !estado.abierta} onClick={() => void accion('finalizar')} />
           <BtnIcono icon="download" label="Exportar PNG" disabled={busy} onClick={() => visual.current && void ejecutar(() => exportar(visual.current!, 'png'))} />
           <BtnIcono icon="download" label="Exportar PDF" disabled={busy} onClick={() => visual.current && void ejecutar(() => exportar(visual.current!, 'pdf'))} />
-          <BtnIcono icon="trash" label="Borrar pizarra" variante="peligro" disabled={busy || !!error || !estado.palabras.length} onClick={() => void (async () => {
-            if (await confirmar('Borrar pizarra', { text: 'Se eliminarán todas las participaciones. Esta acción no se puede deshacer.', ok: 'Borrar', danger: true })) await accion('borrar')
+          <BtnIcono icon="trash" label="Borrar pizarra" variante="peligro" disabled={busy || !!error || (!estado.consigna && !estado.palabras.length && !estado.abierta)} onClick={() => void (async () => {
+            if (await confirmar('Borrar pizarra', { text: 'Se eliminarán las participaciones, la consigna y la configuración. El enlace actual dejará de funcionar y se generará uno nuevo. Esta acción no se puede deshacer.', ok: 'Borrar', danger: true })) await accion('borrar')
           })()} />
           <BtnIcono icon="external" label="Abrir proyección" onClick={() => {
             const ventana = window.open(urlProyeccion(), 'nube-proyeccion', 'popup=yes,width=1100,height=800')
@@ -205,8 +207,9 @@ export function NubeConceptos() {
         <PizarraVisual estado={estado} referencia={(n) => { visual.current = n }} />
         <p class="break-all text-sm text-slate-500">Enlace para participar: <a class="text-sky-700 underline" href={urlParticipar(estado.acceso)} target="_blank" rel="noreferrer">{urlParticipar(estado.acceso)}</a></p>
         <p class="text-sm text-slate-500">El enlace es público. El límite de participaciones se controla por navegador y puede evadirse cambiándolo o borrando sus datos.</p>
+        {estado.vence_en && <p class="text-sm text-slate-500">La encuesta se eliminará automáticamente el {new Date(estado.vence_en).toLocaleString()}.</p>}
       </div>}
-      {tab === 'configuracion' && <Configuracion estado={estado} busy={busy || !!error} guardar={(c) => ejecutar(async () => {
+      {tab === 'configuracion' && <Configuracion key={estado.acceso} estado={estado} busy={busy || !!error} guardar={(c) => ejecutar(async () => {
         await rpc('nube_configurar_v2', { p_consigna: c.consigna, p_duracion: c.duracion, p_tiempo_real: c.tiempo_real, p_multiples: c.multiples, p_bloquear_espacios: c.bloquear_espacios })
         toast.ok('Configuración guardada.')
       })} />}
@@ -246,7 +249,11 @@ export function NubeParticipar({ acceso }: { acceso: string }) {
       try {
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(acceso)) throw new Error('El enlace de participación no es válido.')
         const datos = await rpc<EstadoPublico | null>('nube_estado', { p_acceso: acceso })
-        if (!datos) throw new Error('No se encontró la pizarra.')
+        if (!datos) {
+          localStorage.removeItem(`nube-participante:${acceso}`)
+          if (activo) { setResultado(''); setErrorEnvio('') }
+          throw new Error('La pizarra ya no está disponible.')
+        }
         if (activo) { setEstado(datos); setError('') }
       } catch (e) { if (activo) { setEstado(null); setError(mensaje(e)) } }
       if (activo) timer = setTimeout(cargar, 3000)
