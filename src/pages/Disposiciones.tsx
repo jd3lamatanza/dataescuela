@@ -36,7 +36,21 @@ async function cargar(puedeEditar: boolean): Promise<Datos> {
 
 const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 const fecha = (s: string) => new Date(s).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })
-const tono = (estado: string) => estado === 'Finalizada' ? 'green' : estado === 'Rechazada' ? 'red' : estado === 'Enviada a SAD' ? 'blue' : 'amber'
+const tono = (estado: string) => estado === 'Finalizada' ? 'green' : estado === 'Rechazada' ? 'red' : estado === 'Enviada a SAD' ? 'blue' : estado === 'Devuelta para Corrección' ? 'yellow' : 'orange'
+const ICONO_ESTADO = {
+  Finalizada: { icon: 'check', color: 'text-emerald-600' },
+  Rechazada: { icon: 'x', color: 'text-red-600' },
+  'Enviada a SAD': { icon: 'mail-send', color: 'text-sky-500' },
+  'Devuelta para Corrección': { icon: 'alert', color: 'text-yellow-500' },
+} as const
+function IconoEstado({ estado, sinAbrir }: { estado: string; sinAbrir?: boolean }) {
+  const { icon, color } = ICONO_ESTADO[estado as keyof typeof ICONO_ESTADO] ?? { icon: 'clock', color: 'text-orange-500' }
+  const texto = estadoTexto(estado)
+  return <span class={`relative mt-0.5 shrink-0 ${color}`} title={sinAbrir ? `${texto} · Sin abrir` : texto} role="img" aria-label={sinAbrir ? `${texto}, sin abrir` : texto}>
+    <Icon name={icon} />
+    {sinAbrir && <span class="absolute -right-1 -top-1 size-2.5 rounded-full bg-sky-500 ring-2 ring-white" />}
+  </span>
+}
 const estadoTexto = (estado: string) => estado === 'Finalizada' ? 'Aprobada' : estado
 const titulo = (r: { cargo_cubrir: string; escuela_cubrir_nombre: string; docente_nombre: string }) =>
   [r.cargo_cubrir, r.escuela_cubrir_nombre, r.docente_nombre].filter(Boolean).join(' · ')
@@ -77,7 +91,8 @@ function ListadoEscolar() {
     {error && <div class="mt-3"><Alert tone="error">{error}</Alert></div>}
     {loading && !data ? <Spinner /> : data && <Card class="mt-3">
       {!filas.length ? <EmptyState title="Sin disposiciones" /> : <ul class="-my-4 divide-y divide-slate-200">
-        {filas.slice((actual - 1) * 20, actual * 20).map((r) => <li key={r.id} class="flex flex-wrap items-center justify-between gap-3 py-4">
+        {filas.slice((actual - 1) * 20, actual * 20).map((r) => <li key={r.id} class="flex flex-wrap items-center gap-3 py-4">
+          <IconoEstado estado={r.estado} />
           <div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2"><p class="font-semibold text-slate-900">{titulo(r)}</p><Badge tone={tono(r.estado)}>{estadoTexto(r.estado)}</Badge></div><p class="mt-1 text-sm text-slate-500">{r.inspector} · {fecha(r.fecha_registro)}</p></div>
           {r.estado === 'Finalizada' ? <button class={BTN_SECONDARY} onClick={() => setDetalle(r)}><Icon name="eye" />Abrir disposición</button>
             : <span class="text-xs text-slate-500">Disponible al aprobarse</span>}
@@ -152,7 +167,7 @@ function Listado({ distrito }: { distrito: boolean }) {
       {!registros.length ? <EmptyState title="Sin disposiciones" text="No hay registros con esos criterios." /> : <Card>
         <ul class="-my-4 divide-y divide-slate-200">
           {registros.slice((actual - 1) * tamano, actual * tamano).map((r) => <li key={r.id} class="flex flex-wrap items-start gap-3 py-3">
-            {distrito && <span class={r.creado_areal && !r.leida_at ? 'text-sky-600' : 'text-slate-400'} title={r.creado_areal && !r.leida_at ? 'Sin abrir' : 'Abierta'} aria-label={r.creado_areal && !r.leida_at ? 'Sin abrir' : 'Abierta'}><Icon name={r.creado_areal && !r.leida_at ? 'mail' : 'mail-open'} /></span>}
+            <IconoEstado estado={r.estado} sinAbrir={distrito && !!r.creado_areal && !r.leida_at} />
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2"><p class="font-semibold text-slate-900">{titulo(r)}</p><Badge tone={tono(r.estado)}>{estadoTexto(r.estado)}</Badge></div>
               <p class="mt-1 text-sm text-slate-500">{r.inspector} · {fecha(r.fecha_registro)}</p>

@@ -35,6 +35,8 @@ const TONES = {
   green: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
   amber: 'bg-amber-50 text-amber-700 ring-amber-200',
   red: 'bg-red-50 text-red-700 ring-red-200',
+  orange: 'bg-orange-50 text-orange-700 ring-orange-200',
+  yellow: 'bg-yellow-50 text-yellow-800 ring-yellow-300',
   blue: 'bg-sky-50 text-sky-700 ring-sky-200',
 }
 export const Badge = ({ tone = 'slate', children }: { tone?: keyof typeof TONES; children?: ComponentChildren }) => (
