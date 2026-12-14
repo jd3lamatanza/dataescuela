@@ -7,6 +7,7 @@ import { Turnos } from './Turnos'
 import { Feriados } from './Feriados'
 import { GeneradorQr } from './GeneradorQr'
 import { PdfHerramientas } from './PdfHerramientas'
+import { NubeConceptos } from './NubeConceptos'
 import { MensajeInicioConfig } from './MensajeInicio'
 import { AgendaSupervisionDistrital } from './AgendaSupervisionDistrital'
 import { Inspectores } from './Inspectores'
@@ -93,6 +94,7 @@ export const PAGES: Record<string, ComponentType> = {
   feriados: Feriados,
   'generador-qr': GeneradorQr,
   'editor-pdf': PdfHerramientas,
+  'nube-conceptos': NubeConceptos,
   'mensaje-inicio': MensajeInicioConfig,
   inspectores: Inspectores,
   disposiciones: Disposiciones,

@@ -9,6 +9,7 @@ import { Login, CambiarClave } from './pages/Login'
 import { pageFor } from './pages/registry'
 import { PreinscripcionEav } from './pages/PreinscripcionEav'
 import { RegistroAcreditacion } from './pages/RegistroAcreditacion'
+import { NubeParticipar, NubeProyeccion } from './pages/NubeConceptos'
 import './index.css'
 
 function Router() {
@@ -16,9 +17,11 @@ function Router() {
   const { path, params } = useRoute()
   if (path === '/preinscripcion-eav') return <PreinscripcionEav />
   if (path === '/registro-acreditacion') return <RegistroAcreditacion id={params.get('id') ?? ''} />
+  if (path === '/participar-nube') return <NubeParticipar acceso={params.get('id') ?? ''} />
   if (loading) return <Splash />
   if (!user) return <Login />
   if (user.must_change || recoveryPending) return <CambiarClave forced recovery={recoveryPending} />
+  if (path === '/proyeccion-nube') return user.role === 'distrital' ? <NubeProyeccion /> : <ErrorPagina permiso />
 
   // Cada módulo valida el rol para abrirse; si no corresponde, 403 visual.
   const mod = [...MODULES].sort((a, b) => b.path.length - a.path.length).find((m) => (m.path === '/' ? path === '/' : path.startsWith(m.path)))

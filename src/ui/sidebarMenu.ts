@@ -51,6 +51,7 @@ export const ESTILOS_MODULOS: Record<string, Apariencia> = {
   'ayuda-distrital': estilo('help', '#075985', '#bae6fd'),
   'pin-validacion': estilo('lock', '#854d0e', '#fdc7a0'),
   'editor-pdf': estilo('edit', '#86198f', '#f5c2fa'),
+  'nube-conceptos': estilo('chat', '#7b1e63', '#f9b9e4'),
   'generador-qr': estilo('external', '#164e63', '#8fe9f2'),
   feriados: estilo('star', '#a16207', '#fcd5a5'),
   'mensaje-inicio': estilo('bell', '#0f5132', '#a3e0c0'),
