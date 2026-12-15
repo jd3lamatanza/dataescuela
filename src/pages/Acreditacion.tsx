@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAsync, useDebounced } from '../lib/hooks'
 import { cargarEscuelas, descargarConstancia, fechaEvento, linkEvento, personaVacia, registrarManual, type Evento, type Persona, type Progreso } from '../lib/acreditacion'
 import { escuelasYCargos, estadoConstancia, tablaAcreditados } from '../lib/acreditacionListado'
+import { crearAficheAcreditacion } from '../lib/acreditacionAfiche'
 import { buildListadoXlsx } from '../lib/escuelasListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
@@ -101,6 +102,7 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
   const [editando, setEditando] = useState<Evento | 'nuevo' | null>(null)
   const [qr, setQr] = useState<Evento | null>(null)
   const [configurando, setConfigurando] = useState<Evento | null>(null)
+  const [descargando, setDescargando] = useState<string | null>(null)
   const cambiar = (patch: Partial<Filtros>) => onFiltros({ ...filtros, pagina: 1, ...patch })
   const cambiarEstado = async (e: Evento, estado: 'activo' | 'finalizado') => {
     const texto = estado === 'finalizado' ? (areal ? 'Se cerrará la acreditación por QR.' : 'Se cerrará la acreditación por QR. Podrás agregar personas manualmente y enviar constancias.') : 'Se habilitará nuevamente la acreditación mediante el QR.'
@@ -112,6 +114,16 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
     if (!(await confirmar('Eliminar evento', { text: `¿Eliminar ${e.nombre}? No es posible eliminar eventos con acreditados.`, danger: true }))) return
     const r = await supabase.rpc('acreditacion_eliminar_evento', { p_id: e.id })
     if (r.error) toast.error(r.error.message); else { toast.ok('Evento eliminado'); reload() }
+  }
+  const descargarAfiche = async (e: Evento) => {
+    setDescargando(e.id)
+    try {
+      if (e.autor_id && !autores.has(e.autor_id)) throw new Error('No se pudo obtener el nombre del autor del evento. Actualizá la página e intentá nuevamente.')
+      const pdf = await crearAficheAcreditacion(e, nombreAutor(e), linkEvento(e.id), { nombre: BRAND.name, organizacion: BRAND.org })
+      descargar(pdf, `afiche-acreditacion-${e.id}.pdf`, 'application/pdf')
+    } catch (error) {
+      toast.error(`No se pudo descargar el afiche: ${errorText(error)}`)
+    } finally { setDescargando(null) }
   }
   const idsAutores = [...new Set(lista.map((e) => e.autor_id ?? ''))]
   const visibles = useMemo(() => {
@@ -161,6 +173,7 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <button type="button" class={BTN_SECONDARY} onClick={() => ir('acreditados', e)}><Icon name="users" />Acreditados</button>
+          <button type="button" class={BTN_SECONDARY} disabled={descargando !== null} onClick={() => void descargarAfiche(e)}><Icon name="download" />{descargando === e.id ? 'Generando…' : 'Descargar afiche PDF'}</button>
           {!areal && <button type="button" class={BTN_SECONDARY} onClick={() => ir('constancias', e)}><Icon name="send" />Constancias</button>}
           {!areal && !e.firmas_configuradas && <button type="button" class={BTN_SECONDARY} onClick={() => setConfigurando(e)}><Icon name="edit" />Configurar firmas</button>}
           <span class="ml-auto flex flex-wrap gap-2">
