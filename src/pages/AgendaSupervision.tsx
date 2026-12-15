@@ -6,39 +6,35 @@ import { go, useRoute } from '../lib/router'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { buildPdf, buildXlsx } from '../lib/export'
 import { AMBITOS, CONDICIONES, condicionTxt, escuelaTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, leerAgendaSupervision, mesClave, type AmbitoAgenda, type EventoSupervision, type TipoAgenda } from '../lib/agendaEquipo'
-import { ESTILO_FERIADO, leerFeriadosPorDia, tipoDelDia } from '../lib/feriados'
+import { leerFeriadosPorDia } from '../lib/feriados'
+import { CabeceraCalendario, celdasMes, claveFecha, CuadriculaCalendario, type ResumenCalendario } from '../ui/CuadriculaCalendario'
 import { Icon, iconOr } from '../ui/Icon'
 import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, Modal, PageHeader, Spinner, toast } from '../ui/kit'
 
 const diaTxt = (f: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T00:00:00Z'))
 const ultimoDia = (y: number, m: number) => `${mesClave(y, m)}-${String(new Date(y, m + 1, 0).getDate()).padStart(2, '0')}`
 
-export function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: number }; eventos: EventoSupervision[]; sel: string; onSel(f: string): void }) {
-  const cuenta = new Map<string, number>()
-  for (const e of eventos) cuenta.set(e.fecha, (cuenta.get(e.fecha) ?? 0) + 1)
-  const vacios = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7
-  const dias = new Date(ym.y, ym.m + 1, 0).getDate()
-  const hoy = hoyArgentina()
-  const feriados = useAsync(() => leerFeriadosPorDia(`${mesClave(ym.y, ym.m)}-01`, ultimoDia(ym.y, ym.m)), [ym.y, ym.m]).data
+export function Cuadricula({ ym, eventos, sel, onSel, ambito }: { ym: { y: number; m: number }; eventos: { fecha: string; tipo_id: number; tipo_nombre?: string }[]; sel: string; onSel(f: string): void; ambito: AmbitoAgenda }) {
+  const celdas = celdasMes(ym.y, ym.m)
+  const desde = claveFecha(celdas[0])
+  const hasta = claveFecha(celdas[celdas.length - 1])
+  const feriados = useAsync(() => leerFeriadosPorDia(desde, hasta), [desde, hasta]).data
+  const dias = new Map<string, Map<number, ResumenCalendario>>()
+  for (const e of eventos) {
+    const tipos = dias.get(e.fecha) ?? new Map<number, ResumenCalendario>()
+    const actual = tipos.get(e.tipo_id)
+    if (actual) actual.n++
+    else tipos.set(e.tipo_id, { id: String(e.tipo_id), nombre: e.tipo_nombre ?? 'Evento', icono: iconoTipo(e.tipo_nombre), color: ambito === 'eoe' ? 'indigo' : 'violet', n: 1 })
+    dias.set(e.fecha, tipos)
+  }
   return (
     <Card class="mt-3">
-      <div class="grid grid-cols-7 gap-1 text-center text-xs">
-        {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => <span key={i} class="font-medium text-slate-500">{d}</span>)}
-        {Array.from({ length: vacios }, (_, i) => <span key={`v${i}`} />)}
-        {Array.from({ length: dias }, (_, i) => {
-          const f = `${mesClave(ym.y, ym.m)}-${String(i + 1).padStart(2, '0')}`
-          const n = cuenta.get(f) ?? 0
-          const fers = feriados?.get(f)
-          const tf = tipoDelDia(fers)
-          return (
-            <button key={f} type="button" aria-pressed={sel === f} aria-label={`${i + 1}: ${n} evento(s)${fers ? `, ${fers.map((x) => x.nombre).join(', ')}` : ''}`} title={fers?.map((x) => x.nombre).join(', ')} onClick={() => onSel(f)}
-              class={`flex h-11 flex-col items-center justify-center rounded-lg border text-sm ${sel === f ? 'border-violet-600 bg-violet-600 text-white' : f === hoy ? 'border-sky-400 text-slate-900' : tf ? `border-transparent ${ESTILO_FERIADO[tf].celda} ${ESTILO_FERIADO[tf].numero}` : 'border-transparent text-slate-700 hover:bg-slate-50'}`}>
-              {i + 1}
-              {n > 0 && <span class={`text-[10px] font-semibold leading-none ${sel === f ? 'text-white' : 'text-violet-600'}`}>{n}</span>}
-            </button>
-          )
-        })}
-      </div>
+      <CuadriculaCalendario ym={ym} celdas={celdas} feriados={feriados} seleccionado={sel} soloMes
+        resumen={(f) => [...(dias.get(f)?.values() ?? [])]} onDia={onSel} />
+      <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600" aria-label="Referencias">
+        <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-red-200" />Feriado</li>
+        <li class="flex items-center gap-1.5"><span class="size-2.5 rounded-sm bg-amber-200" />Asueto</li>
+      </ul>
     </Card>
   )
 }
@@ -99,11 +95,7 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
     <>
       {params.get('from') === 'escuelas' && <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={() => go('/escuelas')}><Icon name="chevl" class="size-5" />Volver a escuelas</button>}
       <PageHeader title={cfg.supervision} subtitle={`Supervisá la agenda anticipada de los ${ambito === 'eoe' ? 'equipos de orientación' : 'equipos directivos'} de tus escuelas asignadas.`} />
-      <div class="mb-3 flex items-center justify-between gap-2">
-        <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
-        <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>
-        <button type="button" class={BTN_SECONDARY} onClick={() => mover(1)} aria-label="Mes siguiente"><Icon name="chevr" class="size-5" /></button>
-      </div>
+      <CabeceraCalendario mes={mesTxt} anterior={() => mover(-1)} siguiente={() => mover(1)} hoy={() => { const h = hoyArgentina(); setDiaSel(''); setYm({ y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 }) }} />
       <div class="grid gap-2 sm:grid-cols-3">
         <select class={`${FIELD} sm:col-span-3`} value={escuelaSel} onChange={(e) => setEscuelaSel(e.currentTarget.value)} aria-label="Escuela">
           <option value="">Escuela: todas</option>
@@ -123,7 +115,7 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
           <button type="button" class={`${BTN_SECONDARY} flex-1`} disabled={!filas.length} onClick={() => bajar('pdf')}><Icon name="download" class="size-5" />PDF</button>
         </div>
       </div>
-      <Cuadricula ym={ym} eventos={filtrados} sel={diaSel} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
+      <Cuadricula ym={ym} eventos={filtrados} sel={diaSel} ambito={ambito} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
       {(eventos.error || tipos.error || lista.error) && <div class="mt-3"><Alert tone="error">{eventos.error ?? tipos.error ?? lista.error}</Alert></div>}
       <div class="mt-3 space-y-3">
         {eventos.loading && !eventos.data ? <Spinner /> : !porDia.length ? <EmptyState title="Sin eventos" text="No hay eventos en este mes con los filtros elegidos." /> :

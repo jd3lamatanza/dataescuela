@@ -11,10 +11,11 @@ import { leerContingencias, registrosContingencias } from '../lib/contingencias'
 import { leerAgendaEquipo, leerAgendaSupervision, registrosAgendaEquipo } from '../lib/agendaEquipo'
 import { leerRealizaciones, registrosEventosEscolares } from '../lib/eventosEscolares'
 import { href } from '../lib/router'
-import { ESTILO_FERIADO, leerFeriadosPorDia, tipoDelDia } from '../lib/feriados'
+import { ESTILO_FERIADO, leerFeriadosPorDia } from '../lib/feriados'
 import { informeEvento, informeRegistro } from '../lib/calendarioInforme'
 import { InformesCalendario } from './InformesCalendario'
 import { col } from './coloresCalendario'
+import { CabeceraCalendario, celdasMes, CuadriculaCalendario } from './CuadriculaCalendario'
 export { col } from './coloresCalendario'
 
 export interface TipoEvento { id: number; nombre: string; icono: string; color: string; rol: Role; activo: boolean }
@@ -42,7 +43,6 @@ const idEntrada = (e: Entrada) => e.clase === 'evento' ? `evento-${e.evento.id}`
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const key = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const DIAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const mesLabel = (y: number, m: number) => new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(new Date(y, m, 1))
 const diaLabel = (k: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(k + 'T00:00:00'))
 
@@ -69,12 +69,7 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
   const [ocultos, setOcultos] = useState<string[]>([])
   const [revision, setRevision] = useState(0)
 
-  const celdas = useMemo(() => {
-    const offset = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7
-    const dias = new Date(ym.y, ym.m + 1, 0).getDate()
-    const n = Math.ceil((offset + dias) / 7) * 7
-    return Array.from({ length: n }, (_, i) => new Date(ym.y, ym.m, 1 - offset + i))
-  }, [ym])
+  const celdas = useMemo(() => celdasMes(ym.y, ym.m), [ym])
   const desde = key(celdas[0]); const hasta = key(celdas[celdas.length - 1])
 
   const { data, error, loading, reload } = useAsync(async () => {
@@ -167,43 +162,16 @@ export function Calendario({ ctl }: { ctl?: CalendarioCtl } = {}) {
 
   return (
     <><Card>
-      <div class="mb-3 flex flex-wrap items-center gap-2">
-        <h2 class="text-base font-semibold capitalize text-slate-900">{mesLabel(ym.y, ym.m)}</h2>
-        <div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
-          <button type="button" class="flex size-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-100" aria-label="Mes anterior" onClick={() => ir(-1)}><Icon name="chevl" /></button>
-          <button type="button" class="min-h-10 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-700 hover:bg-slate-100" onClick={irHoy}>Hoy</button>
-          <button type="button" class="flex size-10 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-100" aria-label="Mes siguiente" onClick={() => ir(1)}><Icon name="chevr" /></button>
-          {!ctl && user?.role === 'distrital' && <button type="button" class={BTN_SECONDARY} aria-label="Configurar calendario" onClick={() => setConfigurar(true)}><Icon name="settings" />Configurar</button>}
-          {propios.length > 0 && <button type="button" class={BTN_PRIMARY} onClick={() => setEdit({ fecha: hoy })}>Nuevo evento</button>}
-        </div>
-      </div>
+      <CabeceraCalendario mes={mesLabel(ym.y, ym.m)} anterior={() => ir(-1)} siguiente={() => ir(1)} hoy={irHoy}>
+        {!ctl && user?.role === 'distrital' && <button type="button" class={BTN_SECONDARY} aria-label="Configurar calendario" onClick={() => setConfigurar(true)}><Icon name="settings" />Configurar</button>}
+        {propios.length > 0 && <button type="button" class={BTN_PRIMARY} onClick={() => setEdit({ fecha: hoy })}>Nuevo evento</button>}
+      </CabeceraCalendario>
       {(error || dataActual?.errorExtra) && <div class="mb-2 space-y-2"><Alert tone="error">{error ? `No se pudo cargar el calendario: ${error}` : `No se pudieron cargar todos los registros: ${dataActual?.errorExtra}`}</Alert><button type="button" class={BTN_SECONDARY} onClick={reload}>Reintentar</button></div>}
       {!dataActual && !error && <p class="mb-2 text-sm text-slate-500">Cargando calendario…</p>}
 
-      <div class="grid grid-cols-7 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 text-center">
-        {DIAS.map((d, i) => <div key={i} class="bg-slate-50 py-1.5 text-xs font-medium text-slate-500">{d}</div>)}
-        {celdas.map((d) => {
-          const k = key(d)
-          const evs = porDia.get(k) ?? []
-          const fuera = d.getMonth() !== ym.m
-          const fers = feriados?.get(k)
-          const tf = tipoDelDia(fers)
-          const est = tf ? ESTILO_FERIADO[tf] : null
-          return (
-            <button key={k} type="button" onClick={() => { setDia(k); setDetalle(null); setDetalleRegistro(null) }} aria-label={`${diaLabel(k)}${fers ? `, ${fers.map((f) => f.nombre).join(', ')}` : ''}${evs.length ? `, ${evs.length} eventos` : ''}`} title={fers?.map((f) => f.nombre).join(', ')}
-              class={`flex min-h-14 flex-col items-center gap-1 p-1 text-sm sm:min-h-20 sm:items-start ${est ? `${est.celda} ${fuera ? 'opacity-60' : ''} text-slate-800` : fuera ? 'bg-slate-50 text-slate-400' : 'bg-white text-slate-800'} hover:bg-sky-50`}>
-              <span class={`flex size-7 items-center justify-center rounded-full text-xs font-medium ${k === hoy ? 'bg-sky-600 text-white' : est ? est.numero : ''}`}>{d.getDate()}</span>
-              <span class="flex flex-wrap justify-center gap-0.5 sm:justify-start">
-                {resumen(evs).map(([id, t]) => (
-                  <span key={id} title={`${t.nombre}: ${t.n}`} class={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[11px] font-semibold leading-none ${col(t.color).chip}`}>
-                    <Icon name={iconOr(t.icono)} class="size-3.5" />{t.n}
-                  </span>
-                ))}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+      <CuadriculaCalendario ym={ym} celdas={celdas} feriados={feriados}
+        resumen={(fecha) => resumen(porDia.get(fecha) ?? []).map(([id, t]) => ({ id, ...t }))}
+        onDia={(fecha) => { setDia(fecha); setDetalle(null); setDetalleRegistro(null) }} />
 
       {(tipos.length > 0 || (!ctl && (user?.role === 'distrital' || user?.role === 'areal' || user?.role === 'escolar' || user?.role === 'eoe'))) && (
         <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600" aria-label="Referencias">

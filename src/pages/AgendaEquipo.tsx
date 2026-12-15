@@ -7,6 +7,8 @@ import { buildPdf, buildXlsx } from '../lib/export'
 import { leerPaginas } from '../lib/calendarioDistrital'
 import { AMBITOS, CONDICIONES, condicionTxt, fechaTxt, hoyArgentina, horarioTxt, mesClave, tablaAgendaEquipo, type AmbitoAgenda, type Condicion, type EventoAgenda, type TipoAgenda } from '../lib/agendaEquipo'
 import { Icon } from '../ui/Icon'
+import { Cuadricula } from './AgendaSupervision'
+import { CabeceraCalendario } from '../ui/CuadriculaCalendario'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, RowMenu, Spinner, confirmar, toast } from '../ui/kit'
 
 const diaTxt = (f: string) => new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(f + 'T00:00:00Z'))
@@ -18,6 +20,7 @@ export function AgendaEquipo({ ambito }: { ambito: AmbitoAgenda }) {
   const [ym, setYm] = useState(() => { const h = hoyArgentina(); return { y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 } })
   const [tipoSel, setTipoSel] = useState('')
   const [condSel, setCondSel] = useState('')
+  const [diaSel, setDiaSel] = useState('')
   const [edit, setEdit] = useState<Partial<EventoAgenda> | null>(null)
   const [ver, setVer] = useState<EventoAgenda | null>(null)
 
@@ -35,13 +38,13 @@ export function AgendaEquipo({ ambito }: { ambito: AmbitoAgenda }) {
   const nombres = useMemo(() => new Map((tipos.data ?? []).map((t) => [t.id, t.nombre])), [tipos.data])
   const filas = (eventos.data ?? []).filter((e) => (!tipoSel || String(e.tipo_id) === tipoSel) && (!condSel || e.condicion === condSel))
   const mesTxt = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(new Date(ym.y, ym.m, 1))
-  const mover = (d: number) => setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } })
+  const mover = (d: number) => { setDiaSel(''); setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } }) }
 
   const porDia = useMemo(() => {
     const g = new Map<string, EventoAgenda[]>()
-    for (const e of filas) g.set(e.fecha, [...(g.get(e.fecha) ?? []), e])
+    for (const e of filas) if (!diaSel || e.fecha === diaSel) g.set(e.fecha, [...(g.get(e.fecha) ?? []), e])
     return [...g.entries()]
-  }, [filas])
+  }, [filas, diaSel])
 
   const bajar = async (formato: 'xlsx' | 'pdf') => {
     const tabla = tablaAgendaEquipo(ambito === 'eoe' ? 'Agenda del equipo de orientación' : 'Agenda de equipo directivo', mesTxt, filas, nombres)
@@ -64,11 +67,7 @@ export function AgendaEquipo({ ambito }: { ambito: AmbitoAgenda }) {
     <>
       <PageHeader title={cfg.titulo} subtitle={`Organizá de manera anticipada la agenda del ${ambito === 'eoe' ? 'equipo de orientación' : 'equipo directivo'}.`}
         actions={<button class={BTN_PRIMARY} onClick={() => setEdit({})}><Icon name="plus" class="size-5" />Nuevo evento</button>} />
-      <div class="mb-3 flex items-center justify-between gap-2">
-        <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
-        <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>
-        <button type="button" class={BTN_SECONDARY} onClick={() => mover(1)} aria-label="Mes siguiente"><Icon name="chevr" class="size-5" /></button>
-      </div>
+      <CabeceraCalendario mes={mesTxt} anterior={() => mover(-1)} siguiente={() => mover(1)} hoy={() => { const h = hoyArgentina(); setDiaSel(''); setYm({ y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 }) }} />
       <div class="grid gap-2 sm:grid-cols-4">
         <select class={FIELD} value={tipoSel} onChange={(e) => setTipoSel(e.currentTarget.value)} aria-label="Tipo">
           <option value="">Tipo: todos</option>
@@ -82,8 +81,9 @@ export function AgendaEquipo({ ambito }: { ambito: AmbitoAgenda }) {
         <button type="button" class={BTN_SECONDARY} disabled={!filas.length} onClick={() => bajar('pdf')}><Icon name="download" class="size-5" />PDF</button>
       </div>
       {(eventos.error || tipos.error) && <div class="mt-3"><Alert tone="error">{eventos.error ?? tipos.error}</Alert></div>}
+      <Cuadricula ym={ym} eventos={filas.map((e) => ({ ...e, tipo_nombre: nombres.get(e.tipo_id) }))} sel={diaSel} ambito={ambito} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
       <div class="mt-3 space-y-3">
-        {eventos.loading && !eventos.data ? <Spinner /> : !porDia.length ? <EmptyState title="Sin eventos" text="No hay eventos en este mes con los filtros elegidos." /> :
+        {eventos.loading && !eventos.data ? <Spinner /> : !porDia.length ? <EmptyState title="Sin eventos" text={diaSel ? 'No hay eventos en este día con los filtros elegidos.' : 'No hay eventos en este mes con los filtros elegidos.'} /> :
           porDia.map(([f, lista]) => (
             <Card key={f} title={diaTxt(f)}>
               <ul class="divide-y divide-slate-100">

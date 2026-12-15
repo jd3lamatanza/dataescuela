@@ -5,6 +5,7 @@ import { AMBITOS, condicionTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, m
 import { go, setParams, useRoute } from '../lib/router'
 import { Icon, iconOr } from '../ui/Icon'
 import { Cuadricula } from './AgendaSupervision'
+import { CabeceraCalendario } from '../ui/CuadriculaCalendario'
 import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, PAGE_SIZE, PageHeader, Pager, Spinner, TabBar, type TabItem } from '../ui/kit'
 
 interface FilaEscuela { cue: string; clave: string; nombre: string; nivel: string; eventos: number; dias: number }
@@ -43,20 +44,18 @@ export function AgendaSupervisionDistrital() {
 
   const mesTxt = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(new Date(ym.y, ym.m, 1))
   const mover = (d: number) => { setPagina(1); const n = new Date(ym.y, ym.m + d, 1); setParams({ mes: mesClave(n.getFullYear(), n.getMonth()) }) }
+  const mesActual = hoyArgentina()
+  const diferenciaHoy = (Number(mesActual.slice(0, 4)) - ym.y) * 12 + Number(mesActual.slice(5, 7)) - 1 - ym.m
   const reiniciar = (f: (v: string) => void) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value); setPagina(1) }
   const d = lista.data
 
-  if (cueSel) return <DetalleEscuela cue={cueSel} ambito={ambito} ym={ym} mesTxt={mesTxt} onMes={mover} desdeEscuelas={params.get('from') === 'escuelas'} />
+  if (cueSel) return <DetalleEscuela cue={cueSel} ambito={ambito} ym={ym} mesTxt={mesTxt} onMes={mover} diferenciaHoy={diferenciaHoy} desdeEscuelas={params.get('from') === 'escuelas'} />
 
   return (
     <>
       <PageHeader title="Supervisión de Agendas" subtitle="Carga de la agenda de los equipos directivos y de orientación de todas las escuelas." />
       <TabBar label="Agendas" items={TABS} active={ambito} onChange={(id) => { setParams({ a: id === 'eoe' ? 'eoe' : null }); setPagina(1) }} />
-      <div class="mb-3 flex items-center justify-between gap-2">
-        <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
-        <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>
-        <button type="button" class={BTN_SECONDARY} onClick={() => mover(1)} aria-label="Mes siguiente"><Icon name="chevr" class="size-5" /></button>
-      </div>
+      <CabeceraCalendario mes={mesTxt} anterior={() => mover(-1)} siguiente={() => mover(1)} hoy={() => mover(diferenciaHoy)} />
       <div class="grid gap-2 sm:grid-cols-3">
         <input class={FIELD} type="search" value={texto} placeholder="Buscar por CUE, clave o nombre" aria-label="Buscar escuela" onInput={(e) => setTexto(e.currentTarget.value)} />
         <select class={FIELD} value={nivel} onChange={reiniciar(setNivel)} aria-label="Nivel">
@@ -105,7 +104,7 @@ export function AgendaSupervisionDistrital() {
   )
 }
 
-function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes, desdeEscuelas }: { cue: string; ambito: AmbitoAgenda; ym: { y: number; m: number }; mesTxt: string; onMes(d: number): void; desdeEscuelas: boolean }) {
+function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes, diferenciaHoy, desdeEscuelas }: { cue: string; ambito: AmbitoAgenda; ym: { y: number; m: number }; mesTxt: string; onMes(d: number): void; diferenciaHoy: number; desdeEscuelas: boolean }) {
   const [diaSel, setDiaSel] = useState('')
   const escuela = useAsync(async () => {
     const { data } = await supabase.from('escuelas').select('clave,nombre').eq('cue', cue).limit(1)
@@ -123,13 +122,9 @@ function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes, desdeEscuelas }: { cue
     <>
       <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={() => desdeEscuelas ? go('/escuelas') : setParams({ cue: null })}><Icon name="chevl" class="size-5" />{desdeEscuelas ? 'Volver a escuelas' : 'Volver al listado'}</button>
       <PageHeader title={escuela.data ? `${escuela.data.clave} · ${escuela.data.nombre}` : `CUE ${cue}`} subtitle={`${AMBITOS[ambito].titulo} · CUE ${cue}`} />
-      <div class="mb-1 flex items-center justify-between gap-2">
-        <button type="button" class={BTN_SECONDARY} onClick={() => { setDiaSel(''); onMes(-1) }} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
-        <h2 class="text-base font-semibold capitalize text-slate-800">{mesTxt}</h2>
-        <button type="button" class={BTN_SECONDARY} onClick={() => { setDiaSel(''); onMes(1) }} aria-label="Mes siguiente"><Icon name="chevr" class="size-5" /></button>
-      </div>
+      <CabeceraCalendario mes={mesTxt} anterior={() => { setDiaSel(''); onMes(-1) }} siguiente={() => { setDiaSel(''); onMes(1) }} hoy={() => { setDiaSel(''); onMes(diferenciaHoy) }} />
       {error && <div class="mt-3"><Alert tone="error">{error}</Alert></div>}
-      <Cuadricula ym={ym} eventos={data ?? []} sel={diaSel} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
+      <Cuadricula ym={ym} eventos={data ?? []} sel={diaSel} ambito={ambito} onSel={(f) => setDiaSel(diaSel === f ? '' : f)} />
       <div class="mt-3">
         {loading && !data ? <Spinner /> : !visibles.length ? <EmptyState title="Sin eventos" text={diaSel ? 'No hay eventos cargados ese día.' : 'Sin eventos cargados este mes.'} /> : (
           <div class="space-y-3">
