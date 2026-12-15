@@ -4,7 +4,7 @@ import { Card, PageHeader } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { href } from '../lib/router'
 import { Calendario } from '../ui/Calendario'
-import { IndicadoresAreal, IndicadoresEscuela } from '../ui/IndicadoresEscuela'
+import { IndicadoresAreal, IndicadoresDistrital, IndicadoresEscuela } from '../ui/IndicadoresEscuela'
 import { InicioEoe } from './InicioEoe'
 import { InicioEav } from './InicioEav'
 import { MensajeInicio } from '../ui/MensajeInicio'
@@ -21,6 +21,7 @@ export function Inicio() {
       {(user.role === 'escolar' || user.role === 'areal') && <MensajeInicio />}
       {user.role === 'escolar' && <IndicadoresEscuela />}
       {user.role === 'areal' && <IndicadoresAreal />}
+      {user.role === 'distrital' && <IndicadoresDistrital />}
       <section aria-label="Calendario"><Calendario /></section>
       {user.role !== 'distrital' && user.role !== 'areal' && <><h2 class="mb-2 mt-6 text-sm font-semibold uppercase text-slate-500">Módulos</h2>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

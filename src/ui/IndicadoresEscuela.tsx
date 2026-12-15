@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
-import { Alert, Card } from './kit'
+import { Alert, Card, Spinner } from './kit'
 import { href } from '../lib/router'
 import { Icon, type IconKey } from './Icon'
 
@@ -37,6 +37,35 @@ function Indicador({ icon, titulo, valor, detalle, cantidad, href: enlace }: { i
 }
 
 interface IndicadoresAreal { habiles: number; labores: number; agenda: number; salidas: number; contingencias: number }
+
+interface IndicadoresDistrital {
+  labores_pendientes: number
+  salidas_pendientes: number
+  disposiciones_pendientes: number
+  inspectores_baja_carga: number
+  habiles: number
+}
+
+export function IndicadoresDistrital() {
+  const { data, error, loading } = useAsync(async () => {
+    const { data, error } = await supabase.rpc('home_indicadores_distrital')
+    if (error) throw error
+    const campos = ['labores_pendientes', 'salidas_pendientes', 'disposiciones_pendientes', 'inspectores_baja_carga', 'habiles'] as const
+    if (!data || campos.some((campo) => !Number.isInteger(data[campo]) || data[campo] < 0)) throw new Error('Respuesta inválida al consultar los indicadores.')
+    return data as IndicadoresDistrital
+  })
+  if (error) return <div class="mb-4"><Alert tone="error">{error}</Alert></div>
+  if (loading || !data) return <div class="mb-4"><Spinner /></div>
+  return (
+    <section aria-label="Indicadores distritales" class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <Indicador icon="clipboard" titulo="Labores pendientes" cantidad={data.labores_pendientes} detalle="Labores en estado Pendiente" href="/labores-distrito" />
+      <Indicador icon="bus" titulo="Salidas educativas pendientes" cantidad={data.salidas_pendientes} detalle="Salidas en estado Pendiente" href="/salidas-distrito" />
+      <Indicador icon="clipboard" titulo="Disposiciones pendientes" cantidad={data.disposiciones_pendientes} detalle="Pendientes y en proceso" href="/disposiciones" />
+      <Indicador icon="users" titulo="Inspectores con baja carga" cantidad={data.inspectores_baja_carga}
+        detalle={`Menos del 50 % en ambas cargas: labores y agenda. ${data.habiles} días hábiles de los últimos 30 días.`} href="/agenda-supervision-distrito" />
+    </section>
+  )
+}
 
 /** Tarjetas de indicadores para el home del rol areal. */
 export function IndicadoresAreal() {
