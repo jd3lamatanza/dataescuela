@@ -21,7 +21,7 @@ const colores = {
 } as const
 
 function Indicador({ icon, titulo, valor, detalle, cantidad, valores, color, href: enlace }: {
-  icon: IconKey; titulo: string; valor?: number; detalle: string; cantidad?: number
+  icon: IconKey; titulo: string; valor?: number; detalle?: string; cantidad?: number
   valores?: { etiqueta: string; cantidad: number; href: string }[]
   color?: keyof typeof colores; href?: string
 }) {
@@ -45,7 +45,7 @@ function Indicador({ icon, titulo, valor, detalle, cantidad, valores, color, hre
             <div class={`h-full rounded-full ${tono(valor)}`} style={{ width: `${valor}%` }} />
           </div>
         </>}
-      <p class="mt-2 text-xs text-slate-500">{detalle}</p>
+      {detalle && <p class="mt-2 text-xs text-slate-500">{detalle}</p>}
     </Card>
   )
   return enlace ? <a href={href(enlace)} class="group block">{tarjeta}</a> : tarjeta
@@ -78,9 +78,8 @@ export function IndicadoresDistrital() {
       <Indicador icon="bus" titulo="Salidas educativas pendientes" cantidad={data.salidas_pendientes} detalle="Salidas en estado Pendiente" color="amber" href="/salidas-distrito" />
       <Indicador icon="clipboard" titulo="Disposiciones pendientes" cantidad={data.disposiciones_pendientes} detalle="Pendientes y en proceso" color="emerald" href="/disposiciones" />
       <Indicador icon="users" titulo="Inspectores con baja carga" color="violet"
-        valores={[{ etiqueta: 'Labores', cantidad: data.inspectores_baja_labores, href: '/labores-distrito' },
-          { etiqueta: 'Agenda', cantidad: data.inspectores_baja_agenda, href: '/agenda-supervision-distrito' }]}
-        detalle={`Cada cantidad cuenta inspectores con menos del 50 % en esa carga. ${data.habiles} días hábiles de los últimos 30 días.`} />
+        valores={[{ etiqueta: 'Labores', cantidad: data.inspectores_baja_labores, href: '/inspectores?tab=carga' },
+          { etiqueta: 'Agenda', cantidad: data.inspectores_baja_agenda, href: '/inspectores?tab=carga' }]} />
     </section>
   )
 }
