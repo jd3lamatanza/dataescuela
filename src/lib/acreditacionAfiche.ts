@@ -29,7 +29,7 @@ function lineas(texto: string, fuente: PDFFont, tamano: number, ancho: number): 
   return resultado
 }
 
-export async function crearAficheAcreditacion(evento: Evento, autor: string, enlace: string, marca: { nombre: string; organizacion: string }): Promise<Uint8Array> {
+export async function crearAficheAcreditacion(evento: Evento, enlace: string, marca: { nombre: string; organizacion: string }): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
   const fuente = await pdf.embedFont(StandardFonts.Helvetica)
   const negrita = await pdf.embedFont(StandardFonts.HelveticaBold)
@@ -45,7 +45,6 @@ export async function crearAficheAcreditacion(evento: Evento, autor: string, enl
     { texto: evento.nombre, fuente: negrita, tamano: 17, espacio: 5 },
     { texto: `Fecha: ${fecha}   ·   Horario: ${horario}`, fuente, tamano: 11, espacio: 2 },
     { texto: `Lugar: ${evento.lugar}`, fuente, tamano: 11, espacio: 2 },
-    { texto: `Autor: ${autor}`, fuente, tamano: 10, espacio: 2 },
     { texto: evento.descripcion, fuente, tamano: 10, espacio: 0 },
   ]
   const disponible = alto - margen - qrArriba - 8

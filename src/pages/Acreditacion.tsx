@@ -118,8 +118,7 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
   const descargarAfiche = async (e: Evento) => {
     setDescargando(e.id)
     try {
-      if (e.autor_id && !autores.has(e.autor_id)) throw new Error('No se pudo obtener el nombre del autor del evento. Actualizá la página e intentá nuevamente.')
-      const pdf = await crearAficheAcreditacion(e, nombreAutor(e), linkEvento(e.id), { nombre: BRAND.name, organizacion: BRAND.org })
+      const pdf = await crearAficheAcreditacion(e, linkEvento(e.id), { nombre: BRAND.name, organizacion: BRAND.org })
       descargar(pdf, `afiche-acreditacion-${e.id}.pdf`, 'application/pdf')
     } catch (error) {
       toast.error(`No se pudo descargar el afiche: ${errorText(error)}`)
@@ -173,11 +172,11 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <button type="button" class={BTN_SECONDARY} onClick={() => ir('acreditados', e)}><Icon name="users" />Acreditados</button>
-          <button type="button" class={BTN_SECONDARY} disabled={descargando !== null} onClick={() => void descargarAfiche(e)}><Icon name="download" />{descargando === e.id ? 'Generando…' : 'Descargar afiche PDF'}</button>
           {!areal && <button type="button" class={BTN_SECONDARY} onClick={() => ir('constancias', e)}><Icon name="send" />Constancias</button>}
           {!areal && !e.firmas_configuradas && <button type="button" class={BTN_SECONDARY} onClick={() => setConfigurando(e)}><Icon name="edit" />Configurar firmas</button>}
           <span class="ml-auto flex flex-wrap gap-2">
             <AccionIcono icon="grid" label={`Compartir QR de ${e.nombre}`} onClick={() => setQr(e)} />
+            <AccionIcono icon="download" label={`${descargando === e.id ? 'Generando afiche PDF' : 'Descargar afiche PDF'}: ${e.nombre}`} disabled={descargando !== null} onClick={() => void descargarAfiche(e)} />
             {propio && <>{e.estado !== 'finalizado' && <><AccionIcono icon="edit" disabled={!tieneFirma} label={`Editar ${e.nombre}`} onClick={() => setEditando(e)} /><AccionIcono icon="trash" disabled={!tieneFirma} label={`Eliminar ${e.nombre}`} danger onClick={() => eliminar(e)} /></>}
               <AccionIcono icon={e.estado === 'activo' ? 'lock' : 'power'} disabled={!tieneFirma} label={`${e.estado === 'activo' ? 'Finalizar evento' : e.estado === 'finalizado' ? 'Reabrir evento' : 'Iniciar acreditación'}: ${e.nombre}`} onClick={() => cambiarEstado(e, e.estado === 'activo' ? 'finalizado' : 'activo')} /></>}
           </span>

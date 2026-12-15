@@ -16,7 +16,7 @@ const enlace = `https://jd3lamatanza.github.io/dataescuela/#/registro-acreditaci
 const marca = { nombre: 'DataEscuela v2', organizacion: 'Jefatura Distrital 3 - La Matanza' }
 
 async function abrir(e = evento) {
-  const bytes = await crearAficheAcreditacion(e, 'Jefatura Distrital', enlace, marca)
+  const bytes = await crearAficheAcreditacion(e, enlace, marca)
   return getDocument({ data: bytes, useSystemFonts: true }).promise
 }
 
@@ -29,7 +29,7 @@ test('el afiche A4 incluye los datos completos sobre el QR y la información de 
   const items = (await page.getTextContent()).items.filter((x) => x.str)
   assert.deepEqual(items.map((x) => x.str), [
     'ACREDITACIÓN JD3', evento.nombre, 'Fecha: 15/12/2026 · Horario: 09:00 a 12:00',
-    `Lugar: ${evento.lugar}`, 'Autor: Jefatura Distrital', evento.descripcion,
+    `Lugar: ${evento.lugar}`, evento.descripcion,
     `${marca.nombre} · ${marca.organizacion}`, 'https://jd3lamatanza.github.io/dataescuela/',
   ])
   for (const item of items.slice(0, -2)) assert.ok(item.transform[5] > 603)
@@ -75,6 +75,7 @@ test('el botón de cada evento descarga el afiche tanto para areal como distrita
   for (const areal of [true, false]) {
     const descargas = []
     const solicitudes = []
+    const eventoSinAutor = { ...evento, autor_id: 'autor-no-disponible' }
     const jsx = (type, props) => ({ type, props: props ?? {} })
     const modules = {
       'preact/jsx-runtime': { jsx, jsxs: jsx },
@@ -91,17 +92,23 @@ test('el botón de cada evento descarga el afiche tanto para areal como distrita
     const exports = {}
     runInNewContext(js, { exports, Intl, Date, URLSearchParams, Uint8Array, require: (id) => modules[id] ?? {} })
     const arbol = exports.Eventos({
-      eventos: [evento], reload() {}, areal, usuario: 'inspector', tieneFirma: true,
+      eventos: [eventoSinAutor], reload() {}, areal, usuario: 'inspector', tieneFirma: true,
       filtros: { q: '', estado: '', autor: '', orden: 'fecha', desc: false, pagina: 1 }, onFiltros() {},
       autores: new Map(), nombreAutor: () => 'Jefatura Distrital',
     })
     const nodos = (n) => !n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(nodos) : [n, ...nodos(n.props?.children)]
-    const boton = nodos(arbol).find((n) => n.type === 'button' && n.props.children?.includes('Descargar afiche PDF'))
-    assert.ok(boton)
+    const grupo = nodos(arbol).find((n) => n.type === 'span' && Array.isArray(n.props.children) && n.props.children.some((c) => c?.props?.icon === 'grid'))
+    assert.ok(grupo)
+    const acciones = grupo.props.children
+    const qr = acciones.findIndex((n) => n?.props?.icon === 'grid')
+    const boton = acciones[qr + 1]
+    assert.equal(boton.props.icon, 'download')
+    assert.equal(boton.props.label, `Descargar afiche PDF: ${evento.nombre}`)
+    assert.equal(boton.type(boton.props).props['aria-label'], boton.props.label)
     boton.props.onClick()
     await new Promise((resolve) => setImmediate(resolve))
-    assert.equal(solicitudes[0][0], evento)
-    assert.equal(solicitudes[0][2], `https://example.test/registro?id=${evento.id}`)
+    assert.equal(solicitudes[0][0], eventoSinAutor)
+    assert.equal(solicitudes[0][1], `https://example.test/registro?id=${evento.id}`)
     assert.equal(descargas[0][1], `afiche-acreditacion-${evento.id}.pdf`)
     assert.equal(descargas[0][2], 'application/pdf')
   }
