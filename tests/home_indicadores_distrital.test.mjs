@@ -34,14 +34,18 @@ test('el home distrital coloca los indicadores antes del calendario y no los mue
   }
 })
 
-test('muestra las cuatro cantidades recibidas y explica el criterio de baja carga', () => {
-  const data = { labores_pendientes: 2, salidas_pendientes: 3, disposiciones_pendientes: 4, inspectores_baja_carga: 5, habiles: 20 }
+test('muestra cuatro tarjetas de distintos colores y separa las dos cargas', () => {
+  const data = { labores_pendientes: 2, salidas_pendientes: 3, disposiciones_pendientes: 4, inspectores_baja_labores: 5, inspectores_baja_agenda: 7, habiles: 20 }
   const { IndicadoresDistrital } = cargar('../src/ui/IndicadoresEscuela.tsx', {
     'preact/jsx-runtime': runtime,
     '../lib/hooks': { useAsync: () => ({ data, error: null, loading: false }) },
   })
-  const tarjetas = hijos(IndicadoresDistrital()).filter((n) => n.props.cantidad !== undefined)
-  assert.deepEqual(tarjetas.map((n) => n.props.cantidad), [2, 3, 4, 5])
-  assert.match(tarjetas[3].props.detalle, /ambas cargas/)
+  const tarjetas = hijos(IndicadoresDistrital()).filter((n) => n.props.titulo)
+  assert.equal(tarjetas.length, 4)
+  assert.deepEqual(tarjetas.slice(0, 3).map((n) => n.props.cantidad), [2, 3, 4])
+  assert.equal(new Set(tarjetas.map((n) => n.props.color)).size, 4)
+  assert.deepEqual(Array.from(tarjetas[3].props.valores, (v) => [v.etiqueta, v.cantidad, v.href]),
+    [['Labores', 5, '/labores-distrito'], ['Agenda', 7, '/agenda-supervision-distrito']])
+  assert.match(tarjetas[3].props.detalle, /esa carga/)
   assert.match(tarjetas[3].props.detalle, /20 días hábiles/)
 })

@@ -1,10 +1,10 @@
--- Ejecutar después de 0141 dentro de una transacción que se revierte al finalizar.
-create temporary table hd_test (distrital uuid, a uuid, b uuid, c uuid, autor uuid, inactivo uuid, baseline jsonb);
+-- Ejecutar después de 0142 dentro de una transacción que se revierte al finalizar.
+create temporary table hd_test (distrital uuid, a uuid, b uuid, c uuid, autor uuid, inactivo uuid, c2 uuid, baseline jsonb);
 grant select, update on hd_test to authenticated;
 
 do $$
 declare
-  ids uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
+  ids uuid[] := array[gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid()];
   u uuid;
 begin
   if has_function_privilege('anon', 'public.home_indicadores_distrital()', 'EXECUTE') then
@@ -21,7 +21,7 @@ begin
     insert into public.profiles(id, login, name, role)
     values (u, 'hd-' || u::text, 'Prueba indicador', case when u = ids[1] then 'distrital' else 'areal' end);
   end loop;
-  insert into hd_test values (ids[1], ids[2], ids[3], ids[4], ids[5], ids[6], null);
+  insert into hd_test values (ids[1], ids[2], ids[3], ids[4], ids[5], ids[6], ids[7], null);
 end $$;
 
 set local role authenticated;
@@ -57,6 +57,7 @@ begin
     (ids.a, 'Baja en ambas', ids.a::text, true),
     (ids.b, 'Alta en labores', ids.b::text, true),
     (ids.c, 'Alta en agenda', ids.c::text, true),
+    (ids.c2, 'Alta en agenda 2', ids.c2::text, true),
     (ids.inactivo, 'Inactivo', ids.inactivo::text, false);
   select array_agg(d::date order by d) into dias
   from generate_series(hoy - 29, hoy, interval '1 day') d
@@ -73,7 +74,8 @@ begin
     values (ids.autor, 'Autor', habil, lugar, tipo, dimension, evento, 'Prueba', 'Vista por JD3') returning id into labor;
     insert into public.labor_inspectores(labor_id, user_id, nombre) values (labor, ids.b, 'Participante');
     insert into public.eventos(fecha, tipo_id, nombre, user_id, rol, autor)
-    values (habil, tipo_agenda, 'Prueba agenda', ids.c, 'areal', 'Inspector');
+    values (habil, tipo_agenda, 'Prueba agenda', ids.c, 'areal', 'Inspector'),
+           (habil, tipo_agenda, 'Prueba agenda', ids.c2, 'areal', 'Inspector');
   end loop;
   select fecha into feriado from public.feriados where nombre = 'Feriado indicador distrital';
   insert into public.labores(user_id, autor, fecha, lugar_id, tipo_id, dimension_id, evento_id, motivo, estado)
@@ -109,6 +111,14 @@ begin
   select baseline into base from hd_test;
   if (r->>'inspectores_baja_carga')::int <> (base->>'inspectores_baja_carga')::int + 1 then
     raise exception 'No se aplicó el umbral a ambas cargas: antes %, después %', base, r;
+  end if;
+  if (r->>'inspectores_baja_labores')::int is distinct from (base->>'inspectores_baja_labores')::int + 3
+     or base->>'inspectores_baja_labores' is null then
+    raise exception 'Conteo independiente de baja carga de labores incorrecto: antes %, después %', base, r;
+  end if;
+  if (r->>'inspectores_baja_agenda')::int is distinct from (base->>'inspectores_baja_agenda')::int + 2
+     or base->>'inspectores_baja_agenda' is null then
+    raise exception 'Conteo independiente de baja carga de agenda incorrecto: antes %, después %', base, r;
   end if;
   if (r->>'labores_pendientes')::int <> (base->>'labores_pendientes')::int + 1 then raise exception 'Conteo de labores incorrecto'; end if;
   if (r->>'salidas_pendientes')::int <> (base->>'salidas_pendientes')::int + 1 then raise exception 'Conteo de salidas incorrecto'; end if;

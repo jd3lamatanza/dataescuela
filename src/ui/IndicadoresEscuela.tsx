@@ -13,14 +13,29 @@ interface Indicadores {
 const pct = (n: number, t: number) => (t > 0 ? Math.round((n * 100) / t) : 0)
 const tono = (p: number) => (p >= 80 ? 'bg-emerald-500' : p >= 50 ? 'bg-amber-500' : 'bg-rose-500')
 
-function Indicador({ icon, titulo, valor, detalle, cantidad, href: enlace }: { icon: IconKey; titulo: string; valor?: number; detalle: string; cantidad?: number; href?: string }) {
+const colores = {
+  sky: { tarjeta: 'border-t-4 border-t-sky-500 !bg-sky-50', icono: 'bg-sky-100 text-sky-700' },
+  amber: { tarjeta: 'border-t-4 border-t-amber-500 !bg-amber-50', icono: 'bg-amber-100 text-amber-700' },
+  emerald: { tarjeta: 'border-t-4 border-t-emerald-500 !bg-emerald-50', icono: 'bg-emerald-100 text-emerald-700' },
+  violet: { tarjeta: 'border-t-4 border-t-violet-500 !bg-violet-50', icono: 'bg-violet-100 text-violet-700' },
+} as const
+
+function Indicador({ icon, titulo, valor, detalle, cantidad, valores, color, href: enlace }: {
+  icon: IconKey; titulo: string; valor?: number; detalle: string; cantidad?: number
+  valores?: { etiqueta: string; cantidad: number; href: string }[]
+  color?: keyof typeof colores; href?: string
+}) {
   const tarjeta = (
-    <Card class={`h-full ${enlace ? 'transition group-hover:border-sky-300 group-hover:shadow' : ''}`}>
+    <Card class={`h-full ${color ? colores[color].tarjeta : ''} ${enlace ? color ? 'transition hover:shadow' : 'transition group-hover:border-sky-300 group-hover:shadow' : ''}`}>
       <div class="flex items-center gap-2 text-sm font-medium text-slate-600">
-        <span class="flex size-8 items-center justify-center rounded-lg bg-sky-50 text-sky-600"><Icon name={icon} /></span>
+        <span class={`flex size-8 items-center justify-center rounded-lg ${color ? colores[color].icono : 'bg-sky-50 text-sky-600'}`}><Icon name={icon} /></span>
         <span class="leading-tight">{titulo}</span>
       </div>
-      {cantidad !== undefined
+      {valores ? <div class="mt-3 space-y-1">
+        {valores.map((v) => <a key={v.etiqueta} href={href(v.href)} class="flex items-baseline justify-between gap-2 text-sm text-slate-700 hover:text-sky-700 hover:underline">
+          <span>{v.etiqueta}</span><strong class="text-xl text-slate-900">{v.cantidad}</strong>
+        </a>)}
+      </div> : cantidad !== undefined
         ? <p class="mt-3 text-2xl font-bold text-slate-900">{cantidad}</p>
         : valor === undefined
         ? <p class="mt-3 text-lg font-semibold text-slate-400">Próximamente</p>
@@ -42,7 +57,8 @@ interface IndicadoresDistrital {
   labores_pendientes: number
   salidas_pendientes: number
   disposiciones_pendientes: number
-  inspectores_baja_carga: number
+  inspectores_baja_labores: number
+  inspectores_baja_agenda: number
   habiles: number
 }
 
@@ -50,7 +66,7 @@ export function IndicadoresDistrital() {
   const { data, error, loading } = useAsync(async () => {
     const { data, error } = await supabase.rpc('home_indicadores_distrital')
     if (error) throw error
-    const campos = ['labores_pendientes', 'salidas_pendientes', 'disposiciones_pendientes', 'inspectores_baja_carga', 'habiles'] as const
+    const campos = ['labores_pendientes', 'salidas_pendientes', 'disposiciones_pendientes', 'inspectores_baja_labores', 'inspectores_baja_agenda', 'habiles'] as const
     if (!data || campos.some((campo) => !Number.isInteger(data[campo]) || data[campo] < 0)) throw new Error('Respuesta inválida al consultar los indicadores.')
     return data as IndicadoresDistrital
   })
@@ -58,11 +74,13 @@ export function IndicadoresDistrital() {
   if (loading || !data) return <div class="mb-4"><Spinner /></div>
   return (
     <section aria-label="Indicadores distritales" class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Indicador icon="clipboard" titulo="Labores pendientes" cantidad={data.labores_pendientes} detalle="Labores en estado Pendiente" href="/labores-distrito" />
-      <Indicador icon="bus" titulo="Salidas educativas pendientes" cantidad={data.salidas_pendientes} detalle="Salidas en estado Pendiente" href="/salidas-distrito" />
-      <Indicador icon="clipboard" titulo="Disposiciones pendientes" cantidad={data.disposiciones_pendientes} detalle="Pendientes y en proceso" href="/disposiciones" />
-      <Indicador icon="users" titulo="Inspectores con baja carga" cantidad={data.inspectores_baja_carga}
-        detalle={`Menos del 50 % en ambas cargas: labores y agenda. ${data.habiles} días hábiles de los últimos 30 días.`} href="/agenda-supervision-distrito" />
+      <Indicador icon="clipboard" titulo="Labores pendientes" cantidad={data.labores_pendientes} detalle="Labores en estado Pendiente" color="sky" href="/labores-distrito" />
+      <Indicador icon="bus" titulo="Salidas educativas pendientes" cantidad={data.salidas_pendientes} detalle="Salidas en estado Pendiente" color="amber" href="/salidas-distrito" />
+      <Indicador icon="clipboard" titulo="Disposiciones pendientes" cantidad={data.disposiciones_pendientes} detalle="Pendientes y en proceso" color="emerald" href="/disposiciones" />
+      <Indicador icon="users" titulo="Inspectores con baja carga" color="violet"
+        valores={[{ etiqueta: 'Labores', cantidad: data.inspectores_baja_labores, href: '/labores-distrito' },
+          { etiqueta: 'Agenda', cantidad: data.inspectores_baja_agenda, href: '/agenda-supervision-distrito' }]}
+        detalle={`Cada cantidad cuenta inspectores con menos del 50 % en esa carga. ${data.habiles} días hábiles de los últimos 30 días.`} />
     </section>
   )
 }
