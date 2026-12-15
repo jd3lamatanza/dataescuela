@@ -2,6 +2,7 @@ import { useMemo, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useAsync } from '../lib/hooks'
+import { go, useRoute } from '../lib/router'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { buildPdf, buildXlsx } from '../lib/export'
 import { AMBITOS, CONDICIONES, condicionTxt, escuelaTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, leerAgendaSupervision, mesClave, type AmbitoAgenda, type EventoSupervision, type TipoAgenda } from '../lib/agendaEquipo'
@@ -45,9 +46,10 @@ export function Cuadricula({ ym, eventos, sel, onSel }: { ym: { y: number; m: nu
 /** Supervisión (solo lectura) de la agenda de los equipos directivos de las escuelas asignadas al inspector. */
 export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
   const { user } = useAuth()
+  const { params } = useRoute()
   const cfg = AMBITOS[ambito]
   const [ym, setYm] = useState(() => { const h = hoyArgentina(); return { y: Number(h.slice(0, 4)), m: Number(h.slice(5, 7)) - 1 } })
-  const [escuelaSel, setEscuelaSel] = useState('')
+  const [escuelaSel, setEscuelaSel] = useState(() => params.get('cue') ?? '')
   const [tipoSel, setTipoSel] = useState('')
   const [condSel, setCondSel] = useState('')
   const [diaSel, setDiaSel] = useState('')
@@ -95,6 +97,7 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
   if (user?.role !== 'areal' || (ambito === 'eoe' && !user.psicologia)) return null
   return (
     <>
+      {params.get('from') === 'escuelas' && <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={() => go('/escuelas')}><Icon name="chevl" class="size-5" />Volver a escuelas</button>}
       <PageHeader title={cfg.supervision} subtitle={`Supervisá la agenda anticipada de los ${ambito === 'eoe' ? 'equipos de orientación' : 'equipos directivos'} de tus escuelas asignadas.`} />
       <div class="mb-3 flex items-center justify-between gap-2">
         <button type="button" class={BTN_SECONDARY} onClick={() => mover(-1)} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>
@@ -104,6 +107,7 @@ export function AgendaSupervision({ ambito }: { ambito: AmbitoAgenda }) {
       <div class="grid gap-2 sm:grid-cols-3">
         <select class={`${FIELD} sm:col-span-3`} value={escuelaSel} onChange={(e) => setEscuelaSel(e.currentTarget.value)} aria-label="Escuela">
           <option value="">Escuela: todas</option>
+          {escuelaSel && !escuelas.some(([cue]) => cue === escuelaSel) && <option value={escuelaSel}>CUE {escuelaSel}</option>}
           {escuelas.map(([cue, nombre]) => <option value={cue}>{nombre}</option>)}
         </select>
         <select class={FIELD} value={tipoSel} onChange={(e) => setTipoSel(e.currentTarget.value)} aria-label="Tipo">

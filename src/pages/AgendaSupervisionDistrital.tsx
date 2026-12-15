@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { AMBITOS, condicionTxt, fechaTxt, hoyArgentina, horarioTxt, iconoTipo, mesClave, type AmbitoAgenda, type EventoSupervision } from '../lib/agendaEquipo'
-import { setParams, useRoute } from '../lib/router'
+import { go, setParams, useRoute } from '../lib/router'
 import { Icon, iconOr } from '../ui/Icon'
 import { Cuadricula } from './AgendaSupervision'
 import { Alert, Badge, BTN_SECONDARY, Card, EmptyState, FIELD, PAGE_SIZE, PageHeader, Pager, Spinner, TabBar, type TabItem } from '../ui/kit'
@@ -46,7 +46,7 @@ export function AgendaSupervisionDistrital() {
   const reiniciar = (f: (v: string) => void) => (e: Event) => { f((e.currentTarget as HTMLSelectElement).value); setPagina(1) }
   const d = lista.data
 
-  if (cueSel) return <DetalleEscuela cue={cueSel} ambito={ambito} ym={ym} mesTxt={mesTxt} onMes={mover} />
+  if (cueSel) return <DetalleEscuela cue={cueSel} ambito={ambito} ym={ym} mesTxt={mesTxt} onMes={mover} desdeEscuelas={params.get('from') === 'escuelas'} />
 
   return (
     <>
@@ -105,7 +105,7 @@ export function AgendaSupervisionDistrital() {
   )
 }
 
-function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes }: { cue: string; ambito: AmbitoAgenda; ym: { y: number; m: number }; mesTxt: string; onMes(d: number): void }) {
+function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes, desdeEscuelas }: { cue: string; ambito: AmbitoAgenda; ym: { y: number; m: number }; mesTxt: string; onMes(d: number): void; desdeEscuelas: boolean }) {
   const [diaSel, setDiaSel] = useState('')
   const escuela = useAsync(async () => {
     const { data } = await supabase.from('escuelas').select('clave,nombre').eq('cue', cue).limit(1)
@@ -121,7 +121,7 @@ function DetalleEscuela({ cue, ambito, ym, mesTxt, onMes }: { cue: string; ambit
   for (const e of visibles) porDia.set(e.fecha, [...(porDia.get(e.fecha) ?? []), e])
   return (
     <>
-      <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={() => setParams({ cue: null })}><Icon name="chevl" class="size-5" />Volver al listado</button>
+      <button type="button" class={`${BTN_SECONDARY} mb-3`} onClick={() => desdeEscuelas ? go('/escuelas') : setParams({ cue: null })}><Icon name="chevl" class="size-5" />{desdeEscuelas ? 'Volver a escuelas' : 'Volver al listado'}</button>
       <PageHeader title={escuela.data ? `${escuela.data.clave} · ${escuela.data.nombre}` : `CUE ${cue}`} subtitle={`${AMBITOS[ambito].titulo} · CUE ${cue}`} />
       <div class="mb-1 flex items-center justify-between gap-2">
         <button type="button" class={BTN_SECONDARY} onClick={() => { setDiaSel(''); onMes(-1) }} aria-label="Mes anterior"><Icon name="chevl" class="size-5" /></button>

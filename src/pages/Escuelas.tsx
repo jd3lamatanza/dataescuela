@@ -196,6 +196,12 @@ function Listado() {
 
   const jefatura = user?.role === 'distrital'
   const ver = (id: number, v = 'ficha') => setParams({ e: id, v: v === 'ficha' ? null : v })
+  const verAgenda = (cue: string, ambito: 'directivo' | 'eoe') => {
+    const params = new URLSearchParams({ cue, from: 'escuelas' })
+    if (jefatura && ambito === 'eoe') params.set('a', 'eoe')
+    const ruta = jefatura ? '/agenda-supervision-distrito' : ambito === 'eoe' ? '/agenda-eoes' : '/agenda-directivos'
+    go(`${ruta}?${params}`)
+  }
   const reset = async (e: { id: number; clave: string | null; cue: string }, rol: 'escolar' | 'eav' | 'eoe') => {
     const cuenta = { escolar: 'Escuela', eav: 'EAV', eoe: 'EOE' }[rol]
     if (!(await confirmar(`Restablecer contraseña ${cuenta}`, { text: `Se restablecerá la contraseña ${cuenta} de ${e.clave || e.cue} a 12345678, se cerrarán sus sesiones y deberá cambiarla al ingresar. El estado de la cuenta no cambiará.`, ok: 'Restablecer', danger: true }))) return
@@ -214,6 +220,8 @@ function Listado() {
       { label: 'Ficha de Escuela', onClick: () => ver(e.id) },
       { label: 'Equipo Directivo', onClick: () => ver(e.id, 'directivo') },
       { label: 'Equipo de Orientación', onClick: () => ver(e.id, 'orientacion') },
+      { label: 'Agenda de Directivos', icon: 'calendar', onClick: () => verAgenda(e.cue, 'directivo') },
+      { label: 'Agenda de Orientación', icon: 'calendar', hidden: !jefatura && !user?.psicologia, onClick: () => verAgenda(e.cue, 'eoe') },
       { label: 'Referentes ESI', onClick: () => ver(e.id, 'esi') },
       { label: 'Asignar cupos EAV', hidden: !jefatura, onClick: () => setEditarCupos({ id: e.id, nombre: [e.codigo, e.numero, e.clave].filter(Boolean).join(' · ') || e.cue, cupos: data?.cupos[e.id] ?? null }) },
       { label: 'Habilitar/Deshabilitar carga de matrícula', icon: 'unlock', sep: true, hidden: !jefatura, onClick: () => habilitarMatricula(e) },
