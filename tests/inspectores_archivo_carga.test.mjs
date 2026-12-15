@@ -19,9 +19,11 @@ function componente(tab, datos) {
         return [states[i], (v) => { states[i] = typeof v === 'function' ? v(states[i]) : v }]
       },
       useMemo: (fn) => fn(),
+      useRef: () => ({ current: {} }),
     },
     '../lib/router': { useRoute: () => ({ params: new URLSearchParams(tab ? `tab=${tab}` : '') }), setParams() {} },
-    '../lib/agendaEquipo': { hoyArgentina: () => '2025-01-10' },
+    '../lib/agendaEquipo': { hoyArgentina: () => '2025-01-10', fechaTxt: (s) => s },
+    '../lib/inspectoresCargaExport': { porcentajeCarga: (n, h) => h ? Math.round(n * 100 / h) : 0, exportarCargaInspectores: async (tipo, d) => { llamadas.push({ tipo, datos: d }) } },
     '../lib/hooks': { useAsync: (fn) => { consulta = fn; return { data: datos, loading: false, error: null, reload() {} } } },
     '../lib/supabase': { supabase: { rpc: async (nombre, args) => { llamadas.push({ nombre, args }); return { error: null, data: datos } } } },
     '../ui/kit': { RowMenu: 'RowMenu', TabBar: 'TabBar', confirmar: async () => true, toast: { ok() {}, error() {} } },
@@ -70,7 +72,7 @@ test('solo los inactivos no archivados ofrecen archivar; los archivados ofrecen 
 })
 
 test('la carga usa 30 días por defecto y consulta el rango elegido', async () => {
-  const c = componente('carga', { habiles: 20, filas: [] })
+  const c = componente('carga', { habiles: 20, filas: [], desde: '2024-12-12', hasta: '2025-01-10' })
   let vista = c.render('CargaInspectores')
   let fechas = nodos(vista).filter((n) => n.type === 'input' && n.props.type === 'date')
   assert.equal(fechas[0].props.value, '2024-12-12')
@@ -89,7 +91,7 @@ test('la carga usa 30 días por defecto y consulta el rango elegido', async () =
 
 test('la lista presenta porcentajes por días hábiles y cantidades sin atribuir cargas a un usuario inexistente', () => {
   const c = componente('carga', {
-    habiles: 4,
+    habiles: 4, desde: '2024-12-12', hasta: '2025-01-10',
     filas: [
       { id: 1, user_id: 'a', nombre: 'Inspector', activo: true, labores: 3, labores_dias: 1, agenda: 4, agenda_dias: 2 },
       { id: 2, user_id: null, nombre: 'Sin cuenta', activo: false, labores: 0, labores_dias: 0, agenda: 0, agenda_dias: 0 },
@@ -102,4 +104,25 @@ test('la lista presenta porcentajes por días hábiles y cantidades sin atribuir
   assert.ok(textos.some((t) => Array.isArray(t) && t.includes(3) && t.includes('labor(es)')))
   assert.ok(textos.some((t) => Array.isArray(t) && t.includes(4) && t.includes('evento(s)')))
   assert.ok(textos.includes('Sin usuario asociado para consultar la carga.'))
+})
+
+test('la exportación usa el período de los resultados, no las fechas aún no consultadas', async () => {
+  const c = componente('carga', {
+    habiles: 20, desde: '2024-12-12', hasta: '2025-01-10',
+    filas: [{ id: 1, user_id: 'a', nombre: 'Inspector', activo: true, labores: 1, labores_dias: 1, agenda: 0, agenda_dias: 0 }],
+  })
+  let vista = c.render('CargaInspectores')
+  nodos(vista).find((n) => n.type === 'input' && n.props.type === 'date').props.onInput({ currentTarget: { value: '2025-01-01' } })
+  vista = c.render('CargaInspectores')
+  const botones = nodos(vista).filter((n) => n.type === 'button')
+  for (const [label, formato] of [['Exportar PDF', 'pdf'], ['Exportar PNG', 'png']]) {
+    const boton = botones.find((n) => n.props.children?.includes(label))
+    assert.equal(boton.props.disabled, false)
+    boton.props.onClick()
+    await new Promise((resolve) => setImmediate(resolve))
+    const llamada = c.llamadas.at(-1)
+    assert.equal(llamada.tipo, formato)
+    assert.equal(llamada.datos.desde, '2024-12-12')
+    assert.equal(llamada.datos.hasta, '2025-01-10')
+  }
 })

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useMemo, useRef, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
-import { hoyArgentina } from '../lib/agendaEquipo'
+import { fechaTxt, hoyArgentina } from '../lib/agendaEquipo'
+import { exportarCargaInspectores, porcentajeCarga, type DatosCarga } from '../lib/inspectoresCargaExport'
 import { setParams, useRoute } from '../lib/router'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, RowMenu, Spinner, TabBar, confirmar, toast, type TabItem } from '../ui/kit'
 import { Icon } from '../ui/Icon'
@@ -154,13 +155,9 @@ export function Inspectores() {
   )
 }
 
-interface FilaCarga {
-  id: number; user_id: string | null; nombre: string; activo: boolean
-  labores: number; labores_dias: number; agenda: number; agenda_dias: number
-}
-interface DatosCarga { habiles: number; filas: FilaCarga[] }
-
 function CargaInspectores() {
+  const lista = useRef<HTMLDivElement>(null)
+  const [exportando, setExportando] = useState(false)
   const [periodo, setPeriodo] = useState(() => {
     const hasta = hoyArgentina()
     const fecha = new Date(`${hasta}T00:00:00Z`)
@@ -171,11 +168,19 @@ function CargaInspectores() {
   const { data, error, loading } = useAsync(async () => {
     const r = await supabase.rpc('inspectores_carga', { p_desde: filtro.desde, p_hasta: filtro.hasta })
     if (r.error) throw r.error
-    return r.data as DatosCarga
+    const resultado = r.data as Omit<DatosCarga, 'desde' | 'hasta'> | null
+    if (!resultado || !Number.isInteger(resultado.habiles) || resultado.habiles < 0 || !Array.isArray(resultado.filas)) throw new Error('Respuesta inválida al consultar la carga de inspectores.')
+    return { ...resultado, ...filtro }
   }, [filtro.desde, filtro.hasta])
-  const porcentaje = (n: number) => data && data.habiles > 0 ? Math.round(n * 100 / data.habiles) : 0
+  const exportar = async (tipo: 'pdf' | 'png') => {
+    if (!data || !lista.current) return toast.error('La lista todavía no está disponible para exportar.')
+    setExportando(true)
+    try { await exportarCargaInspectores(tipo, data, lista.current) }
+    catch (e) { toast.error(e instanceof Error ? e.message : String(e)) }
+    finally { setExportando(false) }
+  }
   const carga = (titulo: string, dias: number, cantidad: number, unidad: string) => {
-    const pct = porcentaje(dias)
+    const pct = porcentajeCarga(dias, data?.habiles ?? 0)
     return <div class="min-w-0">
       <div class="flex justify-between gap-2 text-sm"><span>{titulo}</span><strong>{pct}%</strong></div>
       <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label={`Carga de ${titulo.toLowerCase()}`} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -191,7 +196,13 @@ function CargaInspectores() {
       <button class={BTN_PRIMARY}><Icon name="search" />Consultar</button>
     </form>
     {error ? <div class="mt-3"><Alert tone="error">{error}</Alert></div> : loading ? <Spinner /> : data && <>
-      <p class="mt-3 text-xs text-slate-500">Porcentaje de días hábiles con al menos una carga, sin fines de semana ni feriados. Las cantidades incluyen todos los registros del período.</p>
+      <div class="mt-3 flex flex-wrap justify-end gap-2">
+        <button type="button" class={BTN_SECONDARY} disabled={exportando || !data.filas.length} onClick={() => void exportar('pdf')}><Icon name="download" />Exportar PDF</button>
+        <button type="button" class={BTN_SECONDARY} disabled={exportando || !data.filas.length} onClick={() => void exportar('png')}><Icon name="download" />Exportar PNG</button>
+      </div>
+      <div ref={lista} class="bg-white">
+      <p class="mt-3 text-sm font-medium text-slate-700">Carga de información · {fechaTxt(data.desde)} al {fechaTxt(data.hasta)}</p>
+      <p class="mt-1 text-xs text-slate-500">Porcentaje de días hábiles con al menos una carga, sin fines de semana ni feriados. Las cantidades incluyen todos los registros del período.</p>
       <Card class="mt-3">
         {!data.filas.length ? <EmptyState title="Sin inspectores" /> : <ul class="-my-4 divide-y divide-slate-200">
           {data.filas.map((i) => <li key={i.id} class="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
@@ -203,6 +214,7 @@ function CargaInspectores() {
           </li>)}
         </ul>}
       </Card>
+      </div>
     </>}
   </>
 }
