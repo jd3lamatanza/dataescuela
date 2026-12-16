@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { mensaje } from './estadisticaDatos'
-import { Alert, BTN_PRIMARY, Card, FIELD, Lbl, PageHeader, Spinner, TabBar, toast, type TabItem } from '../ui/kit'
+import { Alert, BTN_PRIMARY, BTN_SECONDARY, Card, confirmar, EmptyState, FIELD, Lbl, Modal, PageHeader, RowMenu, Spinner, TabBar, toast, type TabItem } from '../ui/kit'
+import { Icon } from '../ui/Icon'
 
 interface DatosEmail {
   salidas_destino: string
@@ -13,6 +14,7 @@ interface DatosEmail {
 
 const TABS: TabItem[] = [
   { id: 'email', label: 'Email', icon: 'settings', color: 'sky' },
+  { id: 'correos-sad', label: 'Correos de SAD 1 y 2', icon: 'mail', color: 'cyan' },
   { id: 'actas', label: 'Membrete de actas', icon: 'book', color: 'violet' },
   { id: 'gemini', label: 'API Gemini', icon: 'star', color: 'emerald' },
   { id: 'pin', label: 'PIN de labores', icon: 'shield', color: 'amber' },
@@ -42,8 +44,88 @@ export function Configuracion() {
     {tab === 'email' ? <>
       {error && <Alert tone="error">{error}</Alert>}
       {loading && !data ? <Spinner /> : data && <Formulario key={JSON.stringify(data.valor)} inicial={data.valor} onGuardado={reload} />}
-    </> : tab === 'actas' ? <Membrete /> : tab === 'pin' ? <PinLabores /> : <Gemini />}
+    </> : tab === 'correos-sad' ? <CorreosSad /> : tab === 'actas' ? <Membrete /> : tab === 'pin' ? <PinLabores /> : <Gemini />}
   </>
+}
+
+interface CorreoSad { id: string; sad: 1 | 2; nombre: string; email: string }
+
+function CorreosSad() {
+  const [editando, setEditando] = useState<CorreoSad | 'nuevo' | null>(null)
+  const [eliminando, setEliminando] = useState(false)
+  const { data, error, loading, reload } = useAsync(async () => {
+    const r = await supabase.from('correos_sad').select('id,sad,nombre,email').order('sad').order('nombre').order('id')
+    if (r.error) throw r.error
+    return r.data as CorreoSad[]
+  }, [])
+  const eliminar = async (correo: CorreoSad) => {
+    if (!(await confirmar('Eliminar correo', { text: `Se eliminará ${correo.nombre} (${correo.email}) de SAD ${correo.sad}.`, ok: 'Eliminar', danger: true }))) return
+    setEliminando(true)
+    try {
+      const { data: borrado, error: err } = await supabase.from('correos_sad').delete().eq('id', correo.id).select('id').maybeSingle()
+      if (err) throw err
+      if (!borrado) throw new Error('El contacto ya no existe o no tenés permiso para eliminarlo.')
+      toast.ok('Correo eliminado'); reload()
+    } catch (err) { toast.error(mensaje(err)) }
+    finally { setEliminando(false) }
+  }
+  return <>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <p class="text-sm text-slate-600">Contactos de correo de SAD 1 y SAD 2.</p>
+      <button type="button" class={BTN_PRIMARY} onClick={() => setEditando('nuevo')}><Icon name="plus" />Agregar correo</button>
+    </div>
+    {error && <Alert tone="error">{error}</Alert>}
+    {loading && !data ? <Spinner /> : data && <div class="grid gap-3 lg:grid-cols-2">
+      {([1, 2] as const).map((sad) => {
+        const filas = data.filter((c) => c.sad === sad)
+        return <Card key={sad} title={`SAD ${sad}`}>
+          {!filas.length ? <EmptyState title="Sin correos" text="Todavía no hay contactos para esta SAD." /> :
+            <ul class="-my-4 divide-y divide-slate-200">{filas.map((c) => <li key={c.id} class="flex items-center justify-between gap-3 py-3">
+              <div class="min-w-0"><p class="break-words font-medium">{c.nombre}</p><p class="break-all text-sm text-slate-600">{c.email}</p></div>
+              <RowMenu flotante items={[
+                { label: 'Editar', onClick: () => setEditando(c) },
+                { label: 'Eliminar', danger: true, hidden: eliminando, onClick: () => void eliminar(c) },
+              ]} />
+            </li>)}</ul>}
+        </Card>
+      })}
+    </div>}
+    {editando && <FormularioCorreoSad correo={editando === 'nuevo' ? null : editando} onClose={() => setEditando(null)} onGuardado={() => { setEditando(null); reload() }} />}
+  </>
+}
+
+function FormularioCorreoSad({ correo, onClose, onGuardado }: { correo: CorreoSad | null; onClose(): void; onGuardado(): void }) {
+  const [sad, setSad] = useState<1 | 2>(correo?.sad ?? 1)
+  const [nombre, setNombre] = useState(correo?.nombre ?? '')
+  const [email, setEmail] = useState(correo?.email ?? '')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState('')
+  const guardar = async (e: Event) => {
+    e.preventDefault(); setError('')
+    const valores = { sad, nombre: nombre.trim(), email: email.trim() }
+    if (!valores.nombre || /[\x00-\x1f\x7f<>]/.test(valores.nombre)) { setError('Ingresá un nombre válido.'); return }
+    setGuardando(true)
+    try {
+      const consulta = correo
+        ? supabase.from('correos_sad').update(valores).eq('id', correo.id)
+        : supabase.from('correos_sad').insert(valores)
+      const { data, error: err } = await consulta.select('id').maybeSingle()
+      if (err) throw err
+      if (!data) throw new Error('El contacto ya no existe o no tenés permiso para guardarlo.')
+      toast.ok(correo ? 'Correo actualizado' : 'Correo agregado')
+      onGuardado()
+    } catch (err) { setError(mensaje(err)) }
+    finally { setGuardando(false) }
+  }
+  return <Modal title={correo ? 'Editar correo' : 'Agregar correo'} onClose={onClose}>
+    <form class="space-y-4" onSubmit={guardar}>
+      {error && <Alert tone="error">{error}</Alert>}
+      <Lbl label="SAD"><select class={FIELD} value={sad} disabled={guardando} onChange={(e) => setSad(e.currentTarget.value === '2' ? 2 : 1)}><option value="1">SAD 1</option><option value="2">SAD 2</option></select></Lbl>
+      <Lbl label="Nombre"><input class={FIELD} required maxLength={120} value={nombre} disabled={guardando} onInput={(e) => setNombre(e.currentTarget.value)} /></Lbl>
+      <Lbl label="Correo electrónico"><input class={FIELD} type="email" required maxLength={254} value={email} disabled={guardando} onInput={(e) => setEmail(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={guardando} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button></div>
+    </form>
+  </Modal>
 }
 
 function PinLabores() {
