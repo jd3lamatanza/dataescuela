@@ -35,6 +35,7 @@ function cargar(p = persona, areal = false) {
     './RegistroAcreditacion': { CamposAcreditacion: 'CamposAcreditacion' },
   }
   const source = readFileSync(new URL('../src/pages/Acreditacion.tsx', import.meta.url), 'utf8')
+    .replace('function Eventos(', 'export function Eventos(')
     .replace('function Personas(', 'export function Personas(')
     .replace('function EditarAcreditado(', 'export function EditarAcreditado(')
     .replaceAll('import.meta.env.BASE_URL', '"/"')
@@ -51,6 +52,35 @@ test('solo distrital puede editar y se bloquea mientras se envía la constancia'
   assert.equal(areal.some((n) => n.props['aria-label'] === 'Editar acreditado Persona prueba'), false)
   const enviando = nodos(cargar({ ...persona, envio_estado: 'enviando' }).render('Personas'))
   assert.equal(enviando.find((n) => n.props['aria-label'] === 'Editar acreditado Persona prueba').props.disabled, true)
+})
+
+test('distrital puede agregar directamente desde un evento finalizado', () => {
+  const c = cargar()
+  const finalizado = { ...evento, nombre: 'Evento finalizado', fecha: '2026-01-01', hora_inicio: '10:00', hora_fin: '11:00', lugar: 'Escuela' }
+  const activo = { ...finalizado, id: 'activo', nombre: 'Evento activo', estado: 'activo' }
+  const props = { eventos: [finalizado, activo], reload() {}, areal: false, usuario: 'distrital', tieneFirma: true,
+    filtros: { q: '', estado: '', autor: '', orden: 'fecha', desc: true, pagina: 1 }, onFiltros() {}, autores: new Map(), nombreAutor: () => 'Distrital' }
+  let vista = nodos(c.render('Eventos', props))
+  assert.equal(vista.some((n) => n.props['aria-label'] === 'Agregar acreditado a Evento activo'), false)
+  vista.find((n) => n.props['aria-label'] === 'Agregar acreditado a Evento finalizado').props.onClick()
+  vista = nodos(c.render('Eventos', props))
+  const modal = vista.find((n) => n.type?.name === 'RegistroManual')
+  assert.equal(modal.props.evento, finalizado.id)
+  const areal = nodos(cargar().render('Eventos', { ...props, areal: true }))
+  assert.equal(areal.some((n) => n.props['aria-label'] === 'Agregar acreditado a Evento finalizado'), false)
+})
+
+test('al agregar un acreditado se actualiza el progreso de constancias', () => {
+  const c = cargar()
+  let actualizado = 0
+  const props = { manual: true, onEnvioTerminado: () => { actualizado++ } }
+  let vista = nodos(c.render('Personas', props))
+  vista.find((n) => n.type === 'button' && n.props.children?.some?.((h) => h === 'Agregar acreditado')).props.onClick()
+  vista = nodos(c.render('Personas', props))
+  vista.find((n) => n.type?.name === 'RegistroManual').props.onDone()
+  assert.equal(actualizado, 1)
+  const ocupada = nodos(cargar().render('Personas', { ...props, envioOcupado: true }))
+  assert.equal(ocupada.find((n) => n.type === 'button' && n.props.children?.some?.((h) => h === 'Agregar acreditado')).props.disabled, true)
 })
 
 test('el editor conserva escuelas externas y cargos, y guarda con la RPC del evento', async () => {

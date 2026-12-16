@@ -103,6 +103,7 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
   const [qr, setQr] = useState<Evento | null>(null)
   const [configurando, setConfigurando] = useState<Evento | null>(null)
   const [descargando, setDescargando] = useState<string | null>(null)
+  const [agregando, setAgregando] = useState<Evento | null>(null)
   const cambiar = (patch: Partial<Filtros>) => onFiltros({ ...filtros, pagina: 1, ...patch })
   const cambiarEstado = async (e: Evento, estado: 'activo' | 'finalizado') => {
     const texto = estado === 'finalizado' ? (areal ? 'Se cerrará la acreditación por QR.' : 'Se cerrará la acreditación por QR. Podrás agregar personas manualmente y enviar constancias.') : 'Se habilitará nuevamente la acreditación mediante el QR.'
@@ -172,6 +173,7 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
         </div>
         <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
           <button type="button" class={BTN_SECONDARY} onClick={() => ir('acreditados', e)}><Icon name="users" />Acreditados</button>
+          {!areal && e.estado === 'finalizado' && <button type="button" class={BTN_SECONDARY} aria-label={`Agregar acreditado a ${e.nombre}`} onClick={() => setAgregando(e)}><Icon name="plus" />Agregar acreditado</button>}
           {!areal && <button type="button" class={BTN_SECONDARY} onClick={() => ir('constancias', e)}><Icon name="send" />Constancias</button>}
           {!areal && !e.firmas_configuradas && <button type="button" class={BTN_SECONDARY} onClick={() => setConfigurando(e)}><Icon name="edit" />Configurar firmas</button>}
           <span class="ml-auto flex flex-wrap gap-2">
@@ -185,6 +187,7 @@ function Eventos({ eventos: lista, reload, areal, usuario, tieneFirma, filtros, 
     })}</ul>}
     <Pager page={filtros.pagina} total={visibles.length} size={POR_PAGINA} onPage={(p) => onFiltros({ ...filtros, pagina: p })} />
     {editando && <EventoForm evento={editando === 'nuevo' ? null : editando} onClose={() => setEditando(null)} onDone={() => { setEditando(null); reload() }} />}
+    {agregando && <RegistroManual evento={agregando.id} onClose={() => setAgregando(null)} onDone={() => { setAgregando(null); reload() }} />}
     {qr && <EventoQr evento={qr} onClose={() => setQr(null)} />}
     {configurando && <ConfigurarFirmas evento={configurando} onClose={() => setConfigurando(null)} onDone={() => { setConfigurando(null); reload() }} />}
   </>
@@ -313,7 +316,7 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
     finally { setExportando(false) }
   }
   return <div class="mt-4"><div class="mb-3 flex flex-wrap items-center gap-2"><div class="relative min-w-0 flex-1 basis-64"><Icon name="search" class="pointer-events-none absolute left-3 top-3 size-5 text-slate-400" /><input class={`${FIELD} pl-10`} aria-label="Buscar acreditados" type="search" placeholder="Buscar por nombre, DNI, cargo o correo" value={q} onInput={(e) => { setQ(e.currentTarget.value); setPage(1) }} /></div>
-    {manual && <button class={BTN_PRIMARY} onClick={() => setAbrir(true)}><Icon name="plus" />Agregar acreditado</button>}
+    {manual && <button class={BTN_PRIMARY} disabled={envioOcupado} onClick={() => setAbrir(true)}><Icon name="plus" />Agregar acreditado</button>}
     <button type="button" class={BTN_SECONDARY} aria-label="Exportar acreditados a Excel" disabled={exportando || loading || !!error || query !== filtro || !data?.total} onClick={() => exportar('xlsx')}><Icon name="download" />Excel</button>
     <button type="button" class={BTN_SECONDARY} aria-label="Exportar acreditados a PDF" disabled={exportando || loading || !!error || query !== filtro || !data?.total} onClick={() => exportar('pdf')}><Icon name="download" />PDF</button>
     </div>
@@ -334,7 +337,7 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
       {!areal && motivo && <p class="mt-1 text-xs text-slate-500">{motivo}</p>}
     </article> })}</div>}
     <Pager page={page} total={data?.total ?? 0} onPage={setPage} />
-    {abrir && <RegistroManual evento={evento.id} onClose={() => setAbrir(false)} onDone={() => { setAbrir(false); reload() }} />}
+    {abrir && <RegistroManual evento={evento.id} onClose={() => setAbrir(false)} onDone={() => { setAbrir(false); reload(); onEnvioTerminado?.() }} />}
     {editando && <EditarAcreditado evento={evento.id} persona={editando} onClose={() => setEditando(null)} onDone={() => { setEditando(null); reload(); onEnvioTerminado?.() }} />}
   </div>
 }
