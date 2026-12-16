@@ -204,7 +204,7 @@ function Listado() {
   }
   const reset = async (e: { id: number; clave: string | null; cue: string }, rol: 'escolar' | 'eav' | 'eoe') => {
     const cuenta = { escolar: 'Escuela', eav: 'EAV', eoe: 'EOE' }[rol]
-    if (!(await confirmar(`Restablecer contraseña ${cuenta}`, { text: `Se restablecerá la contraseña ${cuenta} de ${e.clave || e.cue} a 12345678, se cerrarán sus sesiones y deberá cambiarla al ingresar. El estado de la cuenta no cambiará.`, ok: 'Restablecer', danger: true }))) return
+    if (!(await confirmar(`Restablecer contraseña ${cuenta}`, { text: `Se restablecerá la contraseña ${cuenta} de ${e.clave || e.cue} y se cerrarán sus sesiones. El estado de la cuenta no cambiará. No se enviará correo automáticamente. Para definir su contraseña, el destinatario necesita un correo registrado y debe solicitar su enlace individual mediante «¿Olvidaste tu contraseña?» en la pantalla de ingreso.`, ok: 'Restablecer', danger: true }))) return
     const { error } = await supabase.rpc('escuela_reset_cuenta', { p_escuela: e.id, p_rol: rol })
     if (error) return toast.error(error.message)
     toast.ok(`Contraseña ${cuenta} restablecida`)

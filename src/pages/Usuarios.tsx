@@ -34,7 +34,7 @@ export function Usuarios() {
     else { toast.ok(ok); reload() }
   }
   const reset = async (u: Row) => {
-    if (await confirmar('Restablecer contraseña', { text: `La contraseña de ${u.name} vuelve a 12345678 y deberá cambiarla al ingresar.`, ok: 'Restablecer' }))
+    if (await confirmar('Restablecer contraseña', { text: `Se restablecerá la contraseña de ${u.name}. No se enviará correo automáticamente. Para definir su contraseña, el destinatario necesita un correo registrado y debe solicitar su enlace individual mediante «¿Olvidaste tu contraseña?» en la pantalla de ingreso.`, ok: 'Restablecer' }))
       act(() => supabase.rpc('usuario_reset', { p_id: u.id }), 'Contraseña restablecida')
   }
   const activo = async (u: Row) => {
@@ -151,11 +151,11 @@ function EditarUsuario({ u, propio, onClose, onDone }: { u: Row; propio: boolean
 }
 
 function NuevoUsuario({ roles, onClose, onDone }: { roles: readonly Role[]; onClose(): void; onDone(): void }) {
-  const [f, setF] = useState({ name: '', login: '', role: roles.length === 1 ? roles[0] : 'escolar', pass: '', email: '' })
+  const [f, setF] = useState({ name: '', login: '', role: roles.length === 1 ? roles[0] : 'escolar', email: '' })
   const [err, setErr] = useState<string | null>(null)
   const submit = async (e: Event) => {
     e.preventDefault()
-    const { error } = await supabase.rpc('usuario_crear', { p_name: f.name, p_login: f.login, p_role: f.role, p_pass: f.pass, p_email: f.email || null })
+    const { error } = await supabase.rpc('usuario_crear', { p_name: f.name, p_login: f.login, p_role: f.role, p_pass: null, p_email: f.email })
     if (error) setErr(error.message)
     else { toast.ok('Usuario creado'); onDone() }
   }
@@ -167,9 +167,8 @@ function NuevoUsuario({ roles, onClose, onDone }: { roles: readonly Role[]; onCl
         <Lbl label="Nombre"><input class={FIELD} value={f.name} onInput={set('name')} required /></Lbl>
         <Lbl label="Usuario (CUE, CUIL o correo)"><input class={FIELD} value={f.login} onInput={set('login')} required /></Lbl>
         <Lbl label="Rol"><select class={FIELD} value={f.role} onChange={set('role')}>{roles.map((r) => <option value={r}>{ROLE_LABELS[r]}</option>)}</select></Lbl>
-        <Lbl label="Correo de recuperación"><input class={FIELD} type="email" value={f.email} onInput={set('email')} maxLength={254} autocomplete="email" /></Lbl>
-        <Lbl label="Contraseña inicial (mín. 8)"><input class={FIELD} type="password" minLength={8} value={f.pass} onInput={set('pass')} required autocomplete="new-password" /></Lbl>
-        <p class="text-xs text-slate-500">El usuario deberá cambiarla en su primer ingreso.</p>
+        <Lbl label="Correo de recuperación"><input class={FIELD} type="email" value={f.email} onInput={set('email')} required maxLength={254} autocomplete="email" /></Lbl>
+        <p class="text-xs text-slate-500">Se asignará una contraseña aleatoria desconocida y no se enviará correo automáticamente. Para definir su contraseña, el destinatario debe solicitar su enlace individual mediante «¿Olvidaste tu contraseña?» en la pantalla de ingreso, usando el correo registrado para recibirlo.</p>
         <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY}>Crear</button></div>
       </form>
     </Modal>

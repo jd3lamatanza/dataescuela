@@ -73,11 +73,16 @@ export function Inspectores() {
     }))) return
     await run(supabase.rpc('inspector_archivar', { p_id: i.id, p_archivar: !i.archivado }), i.archivado ? 'Inspector restaurado' : 'Inspector archivado')
   }
+  const crearUsuario = async (i: Insp) => {
+    if (!i.email?.trim()) return toast.error('Primero completá el correo de recuperación del inspector en Editar.')
+    if (!(await confirmar('Crear usuario', { text: `Se creará el usuario de ${i.nombre ?? i.cuil} con su CUIL. No se enviará correo automáticamente. Para definir su contraseña, el destinatario necesita un correo registrado y debe solicitar su enlace individual mediante «¿Olvidaste tu contraseña?» en la pantalla de ingreso.`, ok: 'Crear' }))) return
+    await run(supabase.rpc('inspector_crear_usuario', { p_id: i.id }), 'Usuario creado')
+  }
   const menuArchivado = (i: Insp) => [{ label: 'Restaurar', onClick: () => archivar(i) }]
   const menu = (i: Insp) => [
     { label: 'Editar', onClick: () => setEdit(i) },
     { label: 'Asignar escuelas', onClick: () => setAsignar(i), icon: 'school' as const },
-    { label: 'Crear usuario', onClick: () => run(supabase.rpc('inspector_crear_usuario', { p_id: i.id }), 'Usuario creado (clave inicial 12345678)'), hidden: !!i.user_id },
+    { label: 'Crear usuario', onClick: () => crearUsuario(i), hidden: !!i.user_id },
     { label: i.activo ? 'Desactivar' : 'Activar', onClick: () => activo(i), danger: i.activo },
     { label: 'Archivar', onClick: () => archivar(i), icon: 'archive' as const, hidden: i.activo },
   ]
@@ -234,7 +239,7 @@ function Form({ i, mods, revistas, onClose, onDone }: { i: Partial<Insp>; mods: 
     const args = { p_nombre: f.nombre, p_cuil: f.cuil, p_modalidad: Number(f.modalidad), p_revista: Number(f.revista), p_cargo: f.cargo, p_toma: f.toma, p_telefono: f.telefono, p_email: f.email }
     const { error } = i.id ? await supabase.rpc('inspector_editar', { p_id: i.id, ...args }) : await supabase.rpc('inspector_crear', args)
     if (error) return setErr(error.message)
-    toast.ok(i.id ? 'Inspector actualizado' : 'Inspector creado (usuario: su CUIL, clave inicial 12345678)'); onDone()
+    toast.ok(i.id ? 'Inspector actualizado' : 'Inspector creado (usuario: su CUIL)'); onDone()
   }
 
   return (
@@ -250,7 +255,7 @@ function Form({ i, mods, revistas, onClose, onDone }: { i: Partial<Insp>; mods: 
               {mods.map((m) => <option value={m.id}>{m.nombre}</option>)}
             </select>
           </Lbl>
-          <Lbl label="Correo (recuperación de clave)"><input class={FIELD} type="email" value={f.email} onInput={set('email')} maxLength={254} autocomplete="email" /></Lbl>
+          <Lbl label="Correo (recuperación de clave)"><input class={FIELD} type="email" value={f.email} onInput={set('email')} required={!i.id} maxLength={254} autocomplete="email" /></Lbl>
           <Lbl label="Teléfono"><input class={FIELD} type="tel" value={f.telefono} onInput={set('telefono')} maxLength={40} /></Lbl>
           <Lbl label="Situación de revista">
             <select class={FIELD} value={f.revista} onChange={(e) => setF({ ...f, revista: e.currentTarget.value })} required>
@@ -261,7 +266,7 @@ function Form({ i, mods, revistas, onClose, onDone }: { i: Partial<Insp>; mods: 
           <Lbl label="Cargo base"><input class={FIELD} value={f.cargo} onInput={set('cargo')} maxLength={120} /></Lbl>
           <Lbl label="Toma de posesión (dd/mm/aaaa)"><input class={FIELD} value={f.toma} onInput={set('toma')} maxLength={10} placeholder="dd/mm/aaaa" /></Lbl>
         </div>
-        {!i.id && <p class="text-xs text-slate-500">Se crea el usuario con rol Areal: usuario = CUIL y clave inicial 12345678, que deberá cambiar al ingresar.</p>}
+        {!i.id && <p class="text-xs text-slate-500">Se crea el usuario con rol Areal: usuario = CUIL. No se enviará correo automáticamente. Para definir su contraseña, el destinatario necesita un correo registrado y debe solicitar su enlace individual mediante «¿Olvidaste tu contraseña?» en la pantalla de ingreso.</p>}
         <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY}>Guardar</button></div>
       </form>
     </Modal>
