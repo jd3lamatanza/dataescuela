@@ -261,6 +261,7 @@ const normalizarPersona = (p: PersonaConsulta): Persona => ({
 function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado = false, onEnvioBusy, onEnvioTerminado }: { evento: Evento; manual?: boolean; areal?: boolean; refreshKey?: number; envioOcupado?: boolean; onEnvioBusy?(busy: boolean): void; onEnvioTerminado?(): void }) {
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [abrir, setAbrir] = useState(false)
   const [editando, setEditando] = useState<Persona | null>(null)
+  const [eliminando, setEliminando] = useState<Persona | null>(null)
   const [exportando, setExportando] = useState(false)
   const [descargandoId, setDescargandoId] = useState<number | null>(null)
   const [enviandoId, setEnviandoId] = useState<number | null>(null)
@@ -331,6 +332,7 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
       <div class="mt-3 grid gap-1.5 text-sm text-slate-600 sm:ml-13">{escuelasYCargos(p).map((e, i) => <p key={i} class="flex items-start gap-2"><Icon name="school" class="mt-0.5 size-4 shrink-0" /><span class="break-words">{e.escuela} · {e.cargo}</span></p>)}<p class="flex items-start gap-2"><Icon name="mail" class="mt-0.5 size-4 shrink-0" /><span class="break-all">{p.email}</span></p>{estado.detalle && <p class="flex items-start gap-2 text-xs"><Icon name={estado.icon} class="size-4 shrink-0" />{estado.detalle}</p>}</div>
       <div class="mt-3 flex flex-wrap gap-2">
         {!areal && <button type="button" class={BTN_SECONDARY} aria-label={`Editar acreditado ${p.nombre}`} disabled={p.envio_estado === 'enviando' || envioOcupado || enviandoId !== null} title={p.envio_estado === 'enviando' ? 'No se puede editar mientras se envía la constancia.' : 'Editar acreditado'} onClick={() => setEditando(p)}><Icon name="edit" />Editar</button>}
+        {manual && <button type="button" class={BTN_SECONDARY} aria-label={`Eliminar acreditado ${p.nombre}`} disabled={p.envio_estado === 'enviando' || envioOcupado || enviandoId !== null} title={p.envio_estado === 'enviando' ? 'No se puede eliminar mientras se envía la constancia.' : 'Eliminar acreditado'} onClick={() => setEliminando(p)}><Icon name="trash" />Eliminar</button>}
         <button type="button" class={BTN_SECONDARY} aria-label={`Descargar constancia de ${p.nombre}`} title={!evento.firmas_configuradas ? 'Configurá las firmas del evento.' : 'Descargar constancia PDF'} disabled={!evento.firmas_configuradas || descargandoId !== null} onClick={() => bajarConstancia(p)}><Icon name="download" />{descargandoId === p.id ? 'Descargando…' : 'Constancia PDF'}</button>
         {!areal && <button type="button" class={BTN_SECONDARY} aria-label={`Enviar constancia de ${p.nombre}`} title={motivo || 'Enviar constancia por correo'} disabled={!!motivo || enviandoId !== null || envioOcupado || loading || !!error} onClick={() => enviarIndividual(p)}><Icon name="send" />{enviandoId === p.id ? 'Enviando…' : 'Enviar constancia'}</button>}
       </div>
@@ -339,6 +341,7 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
     <Pager page={page} total={data?.total ?? 0} onPage={setPage} />
     {abrir && <RegistroManual evento={evento.id} onClose={() => setAbrir(false)} onDone={() => { setAbrir(false); reload(); onEnvioTerminado?.() }} />}
     {editando && <EditarAcreditado evento={evento.id} persona={editando} onClose={() => setEditando(null)} onDone={() => { setEditando(null); reload(); onEnvioTerminado?.() }} />}
+    {eliminando && <EliminarAcreditado evento={evento.id} persona={eliminando} onClose={() => setEliminando(null)} onDone={() => { setEliminando(null); reload(); onEnvioTerminado?.() }} />}
   </div>
 }
 
@@ -366,6 +369,28 @@ function EditarAcreditado({ evento, persona, onClose, onDone }: { evento: string
     {escuelas.data && <form onSubmit={guardar} class="space-y-4">{error && <Alert tone="error">{error}</Alert>}<CamposAcreditacion form={form} setForm={setForm} escuelas={escuelas.data} permitirExterna /><button class={BTN_PRIMARY} disabled={busy}><Icon name="check" />{busy ? 'Guardando…' : 'Guardar cambios'}</button></form>}
     {escuelas.loading && !escuelas.data && <Spinner />}
   </div></Modal>
+}
+
+function EliminarAcreditado({ evento, persona, onClose, onDone }: { evento: string; persona: Persona; onClose(): void; onDone(): void }) {
+  const [pin, setPin] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const eliminar = async (e: Event) => {
+    e.preventDefault(); setError(''); setBusy(true)
+    try {
+      const r = await supabase.rpc('acreditacion_persona_eliminar', { p_evento: evento, p_persona: persona.id, p_pin: pin })
+      if (r.error) throw r.error
+      if (r.data) { setPin(''); setError(String(r.data)); return }
+      toast.ok('Acreditado eliminado'); onDone()
+    } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
+  }
+  return <Modal title="Eliminar acreditado" onClose={busy ? () => {} : onClose}>
+    <form onSubmit={eliminar} class="space-y-4">
+      {error && <Alert tone="error">{error}</Alert>}
+      <p class="text-sm text-slate-700">Vas a eliminar a <strong>{persona.nombre}</strong> (DNI {persona.dni}) de este evento. Esta acción no se puede deshacer.</p>
+      {persona.constancia_enviada_en && <Alert tone="warning">La constancia ya enviada no se puede retirar del correo del destinatario.</Alert>}
+      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" class={BTN_PRIMARY} disabled={busy}><Icon name="trash" />{busy ? 'Eliminando…' : 'Confirmar eliminación'}</button></div>
+    </form>
+  </Modal>
 }
 
 function RegistroManual({ evento, onClose, onDone }: { evento: string; onClose(): void; onDone(): void }) {
