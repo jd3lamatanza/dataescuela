@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync, useDebounced } from '../lib/hooks'
-import { cargarEscuelas, descargarConstancia, fechaEvento, linkEvento, personaVacia, registrarManual, type Evento, type Persona, type Progreso } from '../lib/acreditacion'
+import { cargarEscuelas, descargarConstancia, escuelasParaRegistro, fechaEvento, linkEvento, personaVacia, registrarManual, type DatosPersona, type Evento, type Persona, type Progreso } from '../lib/acreditacion'
 import { escuelasYCargos, estadoConstancia, tablaAcreditados } from '../lib/acreditacionListado'
 import { crearAficheAcreditacion } from '../lib/acreditacionAfiche'
 import { buildListadoXlsx } from '../lib/escuelasListado'
@@ -257,6 +257,7 @@ const normalizarPersona = (p: PersonaConsulta): Persona => ({
 
 function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado = false, onEnvioBusy, onEnvioTerminado }: { evento: Evento; manual?: boolean; areal?: boolean; refreshKey?: number; envioOcupado?: boolean; onEnvioBusy?(busy: boolean): void; onEnvioTerminado?(): void }) {
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [abrir, setAbrir] = useState(false)
+  const [editando, setEditando] = useState<Persona | null>(null)
   const [exportando, setExportando] = useState(false)
   const [descargandoId, setDescargandoId] = useState<number | null>(null)
   const [enviandoId, setEnviandoId] = useState<number | null>(null)
@@ -326,6 +327,7 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
       <div class="flex flex-wrap items-start justify-between gap-2"><div class="flex min-w-0 gap-3"><span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-700"><Icon name="users" /></span><div class="min-w-0"><h3 class="break-words font-semibold text-slate-900">{p.nombre}</h3><p class="text-sm text-slate-500">DNI {p.dni}</p></div></div><Badge tone={estado.tone}><Icon name={estado.icon} class="mr-1 size-4" />Constancia {estado.texto.toLowerCase()}</Badge></div>
       <div class="mt-3 grid gap-1.5 text-sm text-slate-600 sm:ml-13">{escuelasYCargos(p).map((e, i) => <p key={i} class="flex items-start gap-2"><Icon name="school" class="mt-0.5 size-4 shrink-0" /><span class="break-words">{e.escuela} · {e.cargo}</span></p>)}<p class="flex items-start gap-2"><Icon name="mail" class="mt-0.5 size-4 shrink-0" /><span class="break-all">{p.email}</span></p>{estado.detalle && <p class="flex items-start gap-2 text-xs"><Icon name={estado.icon} class="size-4 shrink-0" />{estado.detalle}</p>}</div>
       <div class="mt-3 flex flex-wrap gap-2">
+        {!areal && <button type="button" class={BTN_SECONDARY} aria-label={`Editar acreditado ${p.nombre}`} disabled={p.envio_estado === 'enviando' || envioOcupado || enviandoId !== null} title={p.envio_estado === 'enviando' ? 'No se puede editar mientras se envía la constancia.' : 'Editar acreditado'} onClick={() => setEditando(p)}><Icon name="edit" />Editar</button>}
         <button type="button" class={BTN_SECONDARY} aria-label={`Descargar constancia de ${p.nombre}`} title={!evento.firmas_configuradas ? 'Configurá las firmas del evento.' : 'Descargar constancia PDF'} disabled={!evento.firmas_configuradas || descargandoId !== null} onClick={() => bajarConstancia(p)}><Icon name="download" />{descargandoId === p.id ? 'Descargando…' : 'Constancia PDF'}</button>
         {!areal && <button type="button" class={BTN_SECONDARY} aria-label={`Enviar constancia de ${p.nombre}`} title={motivo || 'Enviar constancia por correo'} disabled={!!motivo || enviandoId !== null || envioOcupado || loading || !!error} onClick={() => enviarIndividual(p)}><Icon name="send" />{enviandoId === p.id ? 'Enviando…' : 'Enviar constancia'}</button>}
       </div>
@@ -333,7 +335,34 @@ function Personas({ evento, manual, areal = false, refreshKey = 0, envioOcupado 
     </article> })}</div>}
     <Pager page={page} total={data?.total ?? 0} onPage={setPage} />
     {abrir && <RegistroManual evento={evento.id} onClose={() => setAbrir(false)} onDone={() => { setAbrir(false); reload() }} />}
+    {editando && <EditarAcreditado evento={evento.id} persona={editando} onClose={() => setEditando(null)} onDone={() => { setEditando(null); reload(); onEnvioTerminado?.() }} />}
   </div>
+}
+
+function EditarAcreditado({ evento, persona, onClose, onDone }: { evento: string; persona: Persona; onClose(): void; onDone(): void }) {
+  const escuelas = useAsync(cargarEscuelas, [])
+  const [form, setForm] = useState<DatosPersona>(() => ({
+    nombre: persona.nombre, dni: persona.dni, email: persona.email,
+    escuelas: [persona, ...persona.adicionales.slice().sort((a, b) => a.orden - b.orden)].map((e) => ({
+      cargo: e.cargo, escuela: e.escuela_id == null ? '' : String(e.escuela_id), externa: e.escuela_id == null, escuelaExterna: e.escuela_externa ?? '',
+    })),
+  }))
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const guardar = async (e: Event) => {
+    e.preventDefault(); setError(''); setBusy(true)
+    try {
+      const r = await supabase.rpc('acreditacion_editar_persona', { p_evento: evento, p_persona: persona.id, p_nombre: form.nombre, p_dni: form.dni, p_email: form.email, p_escuelas: escuelasParaRegistro(form) })
+      if (r.error) throw r.error
+      toast.ok('Acreditado actualizado'); onDone()
+    } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
+  }
+  return <Modal title="Editar acreditado" onClose={onClose}><div class="eav-public" style="min-height:0;padding:0;background:white">
+    {escuelas.error && <Alert tone="error">{escuelas.error}</Alert>}
+    {persona.constancia_enviada_en && <Alert tone="info">Si modificás los datos, la constancia quedará pendiente para volver a enviarla. No se enviará automáticamente.</Alert>}
+    {persona.envio_estado === 'incierto' && <Alert tone="warning">El envío anterior no se confirmó. Al reintentar podría duplicarse el correo.</Alert>}
+    {escuelas.data && <form onSubmit={guardar} class="space-y-4">{error && <Alert tone="error">{error}</Alert>}<CamposAcreditacion form={form} setForm={setForm} escuelas={escuelas.data} permitirExterna /><button class={BTN_PRIMARY} disabled={busy}><Icon name="check" />{busy ? 'Guardando…' : 'Guardar cambios'}</button></form>}
+    {escuelas.loading && !escuelas.data && <Spinner />}
+  </div></Modal>
 }
 
 function RegistroManual({ evento, onClose, onDone }: { evento: string; onClose(): void; onDone(): void }) {

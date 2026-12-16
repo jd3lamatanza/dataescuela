@@ -53,7 +53,7 @@ export async function registrarManual(evento: string, form: DatosPersona) {
   if (data !== 'ok') throw new Error('No se pudo registrar la acreditación. Revisá los datos.')
 }
 
-function escuelasParaRegistro(form: DatosPersona) {
+export function escuelasParaRegistro(form: DatosPersona) {
   return form.escuelas.map((e) => ({
     cargo: e.cargo, escuela_id: e.externa ? null : Number(e.escuela), escuela_externa: e.externa ? e.escuelaExterna : null,
   }))
