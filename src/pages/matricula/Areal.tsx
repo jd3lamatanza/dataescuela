@@ -6,6 +6,7 @@ import { Icon } from '../../ui/Icon'
 import { Reportes } from './Reportes'
 import { Consolidacion } from './Consolidacion'
 import { VistaCarga, fdia, nombrePeriodo, type Periodo } from './common'
+import { DataEscuela1 } from './DataEscuela1'
 
 interface Escuela { id: number; clave: string; cue: string; codigo: string | null; numero: number | null; nombre: string | null; localidad: string | null }
 interface Grupo { id: number; nombre: string; codigos: string[] }
@@ -15,7 +16,7 @@ interface Datos { periodos: Periodo[]; grupos: Grupo[]; escuelas: Escuela[]; car
 export function MatriculasAreal() {
   const { params } = useRoute()
   const ver = Number(params.get('ver')) || 0
-  const tab = ['reportes', 'consolidacion'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'carga'
+  const tab = ['reportes', 'consolidacion', 'dataescuela1'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'carga'
   const { data, error, loading } = useAsync<Datos>(async () => {
     const [ps, gs, cs, es, ks] = await Promise.all([
       supabase.from('carga_activa').select('id,ciclo,mes,fecha_apertura,fecha_cierre,carga').order('ciclo', { ascending: false }).order('mes', { ascending: false }),
@@ -45,7 +46,7 @@ export function MatriculasAreal() {
 
   const periodo = data.periodos.find((p) => String(p.id) === params.get('periodo')) ?? data.periodos[0]
   const grupo = data.grupos.find((g) => String(g.id) === params.get('grupo')) ?? data.grupos[0]
-  const subtitulo = tab === 'carga' ? 'Estado de carga de las escuelas asignadas a tu área' : tab === 'reportes' ? 'Reportes de las escuelas asignadas a tu área' : 'Consolidación de las escuelas asignadas a tu área'
+  const subtitulo = tab === 'carga' ? 'Estado de carga de las escuelas asignadas a tu área' : tab === 'reportes' ? 'Reportes de las escuelas asignadas a tu área' : tab === 'consolidacion' ? 'Consolidación de las escuelas asignadas a tu área' : 'Consulta histórica'
 
   return (
     <>
@@ -54,8 +55,9 @@ export function MatriculasAreal() {
         { id: 'carga', label: 'Estado de carga', icon: 'clipboard', color: 'cyan' },
         { id: 'reportes', label: 'Reportes', icon: 'chart', color: 'indigo' },
         { id: 'consolidacion', label: 'Consolidación', icon: 'layers', color: 'emerald' },
+        { id: 'dataescuela1', label: 'DataEscuela 1', icon: 'clock', color: 'amber' },
       ]} active={tab} onChange={(id) => setParams({ tab: id === 'carga' ? null : id })} />
-      {tab === 'reportes' ? <Reportes periodos={data.periodos} grupos={data.grupos} escuelas={data.escuelas} />
+      {tab === 'dataescuela1' ? <DataEscuela1 /> : tab === 'reportes' ? <Reportes periodos={data.periodos} grupos={data.grupos} escuelas={data.escuelas} />
         : tab === 'consolidacion' ? <Consolidacion periodos={data.periodos} grupos={data.grupos} escuelas={data.escuelas} />
           : <EstadoCarga data={data} periodo={periodo} grupo={grupo} />}
     </>

@@ -7,6 +7,7 @@ import { Icon } from '../../ui/Icon'
 import { Reportes } from './Reportes'
 import { Consolidacion } from './Consolidacion'
 import { FormCarga, MESES, VistaCarga, bajarCarga, cargaFilas, fdia, hoyAR, nombrePeriodo, type Periodo } from './common'
+import { DataEscuela1 } from './DataEscuela1'
 
 type Estado = 'activo' | 'programado' | 'vencido' | 'finalizado'
 const estadoDe = (p: Periodo, hoy: string): Estado => (!p.carga ? 'finalizado' : hoy < p.fecha_apertura ? 'programado' : hoy > p.fecha_cierre ? 'vencido' : 'activo')
@@ -77,16 +78,17 @@ function Listado({ d, per, reload }: { d: Datos; per?: Periodo; reload(): void }
   const lim = TAMANOS.includes(Number(params.get('n'))) ? Number(params.get('n')) : 0
   const page = Math.max(1, Number(params.get('page')) || 1)
 
-  const tab = params.get('tab') === 'reportes' || params.get('tab') === 'consolidacion' ? params.get('tab')! : 'carga'
-  const subtitulo = tab === 'carga' ? 'Estado de carga por agrupamiento' : tab === 'reportes' ? 'Reportes de la matrícula cargada' : 'Consolidación distrital de matrícula'
+  const tab = ['reportes', 'consolidacion', 'dataescuela1'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'carga'
+  const subtitulo = tab === 'carga' ? 'Estado de carga por agrupamiento' : tab === 'reportes' ? 'Reportes de la matrícula cargada' : tab === 'consolidacion' ? 'Consolidación distrital de matrícula' : 'Consulta histórica'
   const head = (body: any) => (
     <>
       <PageHeader title="Matrícula" subtitle={subtitulo} actions={tab === 'carga' ? <button class={BTN_PRIMARY} onClick={() => setNuevo(true)}><Icon name="plus" class="size-5" />Nuevo período</button> : undefined} />
-      <TabBar label="Matrícula" items={[{ id: 'carga', label: 'Carga', icon: 'edit', color: 'cyan' }, { id: 'reportes', label: 'Reportes', icon: 'chart', color: 'indigo' }, { id: 'consolidacion', label: 'Consolidación', icon: 'layers', color: 'emerald' }]} active={tab} onChange={(id) => setParams({ tab: id === 'carga' ? null : id })} />
+      <TabBar label="Matrícula" items={[{ id: 'carga', label: 'Carga', icon: 'edit', color: 'cyan' }, { id: 'reportes', label: 'Reportes', icon: 'chart', color: 'indigo' }, { id: 'consolidacion', label: 'Consolidación', icon: 'layers', color: 'emerald' }, { id: 'dataescuela1', label: 'DataEscuela 1', icon: 'clock', color: 'amber' }]} active={tab} onChange={(id) => setParams({ tab: id === 'carga' ? null : id })} />
       {body}
       {nuevo && <NuevoPeriodo existentes={periodos} onClose={() => setNuevo(false)} onDone={() => { setNuevo(false); reload() }} />}
     </>
   )
+  if (tab === 'dataescuela1') return head(<DataEscuela1 />)
   if (tab === 'reportes') return head(<Reportes periodos={d.periodos} grupos={d.grupos} escuelas={d.escuelas} />)
   if (tab === 'consolidacion') return head(<Consolidacion periodos={d.periodos} grupos={d.grupos} escuelas={d.escuelas} />)
   if (!per) return head(<Card><EmptyState title="Sin períodos de carga" text="Creá un período para comenzar." /></Card>)

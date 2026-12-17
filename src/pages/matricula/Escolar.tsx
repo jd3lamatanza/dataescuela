@@ -5,6 +5,7 @@ import { setParams, useRoute } from '../../lib/router'
 import { Alert, Card, EmptyState, PageHeader, RowMenu, Spinner, TabBar } from '../../ui/kit'
 import { useMiEscuela } from '../Planta'
 import { FormCarga, MESES, VistaCarga, cargaFilas, bajarCarga, fdia, hoyAR, nombrePeriodo, type Periodo } from './common'
+import { DataEscuela1 } from './DataEscuela1'
 
 /** Período vigente (activo y dentro de fechas, hora de Argentina); si no hay, el mes calendario, cerrado */
 export async function periodoActual() {
@@ -19,7 +20,7 @@ export async function periodoActual() {
 export function Matricula() {
   const { params } = useRoute()
   const esc = useMiEscuela()
-  const tab = params.get('tab') === 'historial' ? 'historial' : 'carga'
+  const tab = ['historial', 'dataescuela1'].includes(params.get('tab') ?? '') ? params.get('tab')! : 'carga'
   const ver = Number(params.get('ver')) || 0
   if (esc.loading) return <Spinner />
   if (esc.error || !esc.data) return <Alert tone="error">{esc.error ?? 'Sin escuela'}</Alert>
@@ -27,8 +28,8 @@ export function Matricula() {
   return (
     <>
       <PageHeader title="Matrícula" subtitle="Matrícula y asistencia mensual" />
-      <TabBar label="Matrícula" items={[{ id: 'carga', label: 'Carga del mes', icon: 'edit', color: 'cyan' }, { id: 'historial', label: 'Historial', icon: 'clock', color: 'amber' }]} active={tab} onChange={(id) => setParams({ tab: id === 'carga' ? null : id })} />
-      {tab === 'carga' ? <Carga escuelaId={esc.data} /> : <Historial escuelaId={esc.data} />}
+      <TabBar label="Matrícula" items={[{ id: 'carga', label: 'Carga del mes', icon: 'edit', color: 'cyan' }, { id: 'historial', label: 'Historial', icon: 'clock', color: 'amber' }, { id: 'dataescuela1', label: 'DataEscuela 1', icon: 'clock', color: 'amber' }]} active={tab} onChange={(id) => setParams({ tab: id === 'carga' ? null : id })} />
+      {tab === 'carga' ? <Carga escuelaId={esc.data} /> : tab === 'historial' ? <Historial escuelaId={esc.data} /> : <DataEscuela1 />}
     </>
   )
 }

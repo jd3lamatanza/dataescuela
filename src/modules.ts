@@ -65,6 +65,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'matricula', label: 'Matrícula', path: '/matricula', icon: 'chart', roles: ['escolar'], primary: true },
   { id: 'plantas', label: 'Plantas', path: '/plantas', icon: 'org', roles: ['distrital'], primary: true },
   { id: 'matriculas', label: 'Matrícula', path: '/matriculas', icon: 'chart', roles: ['distrital'], primary: true },
+  { id: 'matricula-historica', label: 'Matrícula', path: '/matricula-historica', icon: 'chart', roles: ['admin', 'regional', 'eav', 'eoe'] },
   { id: 'usuarios', label: 'Usuarios', path: '/usuarios', icon: 'users', roles: ['admin'], primary: true },
   { id: 'salidas', label: 'Salida Educativa', path: '/salidas', icon: 'bus', roles: ['escolar'], primary: true },
   { id: 'contingencias', label: 'Contingencias', path: '/contingencias', icon: 'alert', roles: ['escolar', 'areal', 'distrital'] },

@@ -34,6 +34,7 @@ import { Matriculas } from './matricula/Distrital'
 import { ArticulacionEscolar } from './articulacion/Escolar'
 import { ArticulacionSupervision } from './articulacion/Supervision'
 import { MatriculasAreal } from './matricula/Areal'
+import { MatriculaHistorica } from './matricula/DataEscuela1'
 import { Estadistica } from './Estadistica'
 import { Configuracion } from './Configuracion'
 import { Mensajes } from './Mensajes'
@@ -135,6 +136,7 @@ export const PAGES: Record<string, ComponentType> = {
   matricula: Matricula,
   matriculas: Matriculas,
   'matricula-areal': MatriculasAreal,
+  'matricula-historica': MatriculaHistorica,
   estadistica: Estadistica,
   configuracion: Configuracion,
   mensajes: Mensajes,
