@@ -90,7 +90,7 @@ export const MODULES: readonly AppModule[] = [
   { id: 'ayuda-escolar', label: 'Ayuda', path: '/ayuda-escolar', icon: 'book', roles: ['escolar'] },
   { id: 'ayuda-distrital', label: 'Administrar ayuda', path: '/ayuda-distrital', icon: 'book', roles: ['distrital'] },
   { id: 'reportes-error', label: 'Reportes de Error', path: '/reportes-error', icon: 'alert', roles: ['distrital'] },
-  { id: 'perfil', label: 'Mi perfil', path: '/perfil', icon: 'users', roles: ['distrital'], userMenu: true },
+  { id: 'perfil', label: 'Mi perfil', path: '/perfil', icon: 'users', roles: ROLES, userMenu: true },
 ]
 
 export const canAccess = (m: AppModule, role: Role) => m.roles.includes(role)
