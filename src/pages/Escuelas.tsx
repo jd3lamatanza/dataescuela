@@ -8,7 +8,7 @@ import { FichaEscuela, nombreEscuela } from '../ui/FichaEscuela'
 import { useState } from 'preact/hooks'
 import { periodoActual } from './matricula/Escolar'
 import { buildEscuelasXlsx, buildListadoXlsx, direccionEscuela, tablaEscuelas, type EscuelaListado } from '../lib/escuelasListado'
-import { agruparEquiposPorEscuela, cargoEquipo, escuelaEquipo, esVacanteDirectivo, fechaEquipo, filtrarEquipos, leerEquipos, leerInspectoresEquipos, ocultarDatosVacante, otraEscuelaEquipo, tablaEquipos } from '../lib/equiposListado'
+import { agruparEquiposPorEscuela, cargoEquipo, escuelaEquipo, esVacanteDirectivo, fechaEquipo, filtrarEquipos, leerCargosDirectivos, leerEquipos, leerInspectoresEquipos, ocultarDatosVacante, otraEscuelaEquipo, tablaEquipos } from '../lib/equiposListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND } from '../modules'
@@ -52,6 +52,7 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
   const [nivel, setNivel] = useState('')
   const [modalidad, setModalidad] = useState('')
   const [inspector, setInspector] = useState('')
+  const [cargosSeleccionados, setCargosSeleccionados] = useState<Set<string> | null>(null)
   const [provisionalesComoVacantes, setProvisionalesComoVacantes] = useState(false)
   const [soloVacantes, setSoloVacantes] = useState(false)
   const [vacantesVacias, setVacantesVacias] = useState(false)
@@ -60,18 +61,21 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
   const [exportando, setExportando] = useState(false)
   const dq = useDebounced(q)
   const { data, loading, error, reload } = useAsync(async () => {
-    const [filas, inspectores] = await Promise.all([
+    const [filas, inspectores, cargos] = await Promise.all([
       leerEquipos(supabase, tipo),
       tipo === 'directivo' ? leerInspectoresEquipos(supabase) : Promise.resolve([]),
+      tipo === 'directivo' ? leerCargosDirectivos(supabase) : Promise.resolve([]),
     ])
-    if (tipo !== 'orientacion' || user?.role !== 'distrital') return { filas, inspectores }
+    if (tipo !== 'orientacion' || user?.role !== 'distrital') return { filas, inspectores, cargos }
     const pines = await estadosPin(filas.map((r) => r.id))
-    return { filas: filas.map((r) => ({ ...r, tiene_pin: pines[r.id] })), inspectores }
+    return { filas: filas.map((r) => ({ ...r, tiene_pin: pines[r.id] })), inspectores, cargos }
   }, [tipo, user?.id, user?.role])
+  const cargosDisponibles = [...new Set([...(data?.cargos ?? []), ...(data?.filas ?? []).map(cargoEquipo)])]
+    .sort((a, b) => (a || 'Sin cargo').localeCompare(b || 'Sin cargo', 'es-AR'))
   const inspectorSeleccionado = data?.inspectores.find((i) => String(i.id) === inspector)
   const filtros = { busqueda: dq, nivel, localidad, modalidad, clavesInspector: inspector ? new Set(inspectorSeleccionado?.escuelas_asignadas ?? []) : null,
     inspectorNombre: inspectorSeleccionado ? inspectorSeleccionado.nombre || inspectorSeleccionado.cuil : '',
-    provisionalesComoVacantes, soloVacantes, vacantesVacias }
+    cargos: cargosSeleccionados, provisionalesComoVacantes, soloVacantes, vacantesVacias }
   const filtradas = filtrarEquipos(data?.filas ?? [], filtros)
   const grupos = tipo === 'directivo' ? agruparEquiposPorEscuela(filtradas) : []
   const filas = tipo === 'directivo' ? grupos.flatMap((grupo) => grupo.integrantes) : filtradas
@@ -109,8 +113,28 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
         <select class={FIELD} aria-label="Inspector" value={inspector} onChange={(e) => { setInspector(e.currentTarget.value); setPage(1) }}><option value="">Todos los inspectores</option>{data?.inspectores.map((i) => <option key={i.id} value={i.id}>{i.nombre || i.cuil}</option>)}</select>
       </>}
       <select class={FIELD} aria-label="Localidad" value={localidad} onChange={(e) => { setLocalidad(e.currentTarget.value); setPage(1) }}><option value="">Todas las localidades</option>{localidades.map((l) => <option key={l}>{l}</option>)}</select>
-      <button class={BTN_SECONDARY} onClick={() => { setQ(''); setNivel(''); setModalidad(''); setInspector(''); setLocalidad(''); setProvisionalesComoVacantes(false); setSoloVacantes(false); setVacantesVacias(false); setPage(1) }}>Limpiar</button>
+      <button class={BTN_SECONDARY} onClick={() => { setQ(''); setNivel(''); setModalidad(''); setInspector(''); setCargosSeleccionados(null); setLocalidad(''); setProvisionalesComoVacantes(false); setSoloVacantes(false); setVacantesVacias(false); setPage(1) }}>Limpiar</button>
     </div>
+    {tipo === 'directivo' && <fieldset class="mt-3 rounded-md border border-slate-200 bg-white px-3 pb-2">
+      <legend class="px-1 text-sm font-medium text-slate-700">Cargos a listar</legend>
+      <div class="flex flex-wrap gap-x-5 gap-y-1">
+        <label class="inline-flex min-h-9 items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" class="size-4 accent-sky-600" checked={cargosSeleccionados === null} disabled={!data || !cargosDisponibles.length}
+            onChange={(e) => { setCargosSeleccionados(e.currentTarget.checked ? null : new Set()); setPage(1) }} />
+          Todos los cargos
+        </label>
+        {cargosDisponibles.map((cargo) => <label key={cargo} class="inline-flex min-h-9 items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" class="size-4 accent-sky-600" checked={cargosSeleccionados === null || cargosSeleccionados.has(cargo)}
+            onChange={(e) => {
+              const seleccion = new Set(cargosSeleccionados ?? cargosDisponibles)
+              if (e.currentTarget.checked) seleccion.add(cargo); else seleccion.delete(cargo)
+              setCargosSeleccionados(seleccion.size === cargosDisponibles.length ? null : seleccion)
+              setPage(1)
+            }} />
+          {cargo || 'Sin cargo'}
+        </label>)}
+      </div>
+    </fieldset>}
     {tipo === 'directivo' && <div class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
       <Toggle label="Mostrar Provisionales como vacantes" checked={provisionalesComoVacantes} onChange={(v) => { setProvisionalesComoVacantes(v); setPage(1) }} />
       <Toggle label="Mostrar sólo vacantes" checked={soloVacantes} onChange={(v) => { setSoloVacantes(v); setPage(1) }} />

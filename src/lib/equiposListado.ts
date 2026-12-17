@@ -27,6 +27,7 @@ export interface FiltrosEquipos {
   modalidad?: string
   clavesInspector?: ReadonlySet<string> | null
   inspectorNombre?: string
+  cargos?: ReadonlySet<string> | null
   provisionalesComoVacantes?: boolean
   soloVacantes?: boolean
   vacantesVacias?: boolean
@@ -45,6 +46,18 @@ export async function leerInspectoresEquipos(cliente: SupabaseClient): Promise<I
     if (r.error) throw r.error
     filas.push(...r.data)
     if (r.data.length < 500) return filas
+  }
+}
+
+export async function leerCargosDirectivos(cliente: SupabaseClient): Promise<string[]> {
+  const cargos: string[] = []
+  for (let offset = 0; ; offset += 500) {
+    const r = await cliente.from('catalogos').select('nombre').eq('coleccion', 'cargo_directivo')
+      .order('orden').order('id').range(offset, offset + 499)
+      .overrideTypes<{ nombre: string }[], { merge: false }>()
+    if (r.error) throw r.error
+    cargos.push(...r.data.map((cargo) => cargo.nombre))
+    if (r.data.length < 500) return cargos
   }
 }
 
@@ -77,6 +90,7 @@ export function filtrarEquipos(filas: EquipoListado[], filtros: FiltrosEquipos):
     && (!filtros.modalidad || r.escuela.modalidad === filtros.modalidad)
     && (!filtros.clavesInspector || (!!r.escuela.clave && filtros.clavesInspector.has(r.escuela.clave)))
     && (!filtros.localidad || r.escuela.localidad === filtros.localidad)
+    && (!filtros.cargos || filtros.cargos.has(cargoEquipo(r)))
     && (!filtros.soloVacantes || esVacanteDirectivo(r))
     && (!q || [...(ocultarDatosVacante(r, filtros) ? [] : [r.apellido_nombre, r.cuil, r.dni]), cargoEquipo(r), r.escuela.clave, r.escuela.cue,
       escuelaEquipo(r.escuela), r.escuela.nivel, r.escuela.localidad].some((v) => String(v ?? '').toLocaleLowerCase('es-AR').includes(q))))
@@ -104,6 +118,7 @@ export function tablaEquipos(filas: EquipoListado[], tipo: TipoEquipo, filtros: 
   const nombres: Record<TipoEquipo, string> = { directivo: 'Equipos directivos', orientacion: 'Equipos de orientación', esi: 'Referentes ESI' }
   const detalles = [filtros.nivel && `Nivel: ${filtros.nivel}`, filtros.modalidad && `Modalidad: ${filtros.modalidad}`,
     filtros.inspectorNombre && `Inspector: ${filtros.inspectorNombre}`, filtros.localidad && `Localidad: ${filtros.localidad}`,
+    tipo === 'directivo' && filtros.cargos && `Cargos: ${[...filtros.cargos].map((cargo) => cargo || 'Sin cargo').join(', ') || 'ninguno'}`,
     tipo === 'directivo' && filtros.soloVacantes && 'Sólo vacantes',
     tipo === 'directivo' && filtros.vacantesVacias && 'Vacantes sin datos de provisionales',
     filtros.busqueda.trim() && `Búsqueda: ${filtros.busqueda.trim()}`, `${filas.length} registro(s)`].filter(Boolean).join(' · ')
