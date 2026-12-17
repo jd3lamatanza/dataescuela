@@ -2,13 +2,13 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useAsync, useDebounced } from '../lib/hooks'
 import { go, setParams, useRoute } from '../lib/router'
-import { Alert, Badge, Card, EmptyState, FIELD, PageHeader, Pager, PAGE_SIZE, RowMenu, Spinner, TabBar, BTN_SECONDARY, confirmar, toast, type TabItem } from '../ui/kit'
+import { Alert, Badge, Card, EmptyState, FIELD, PageHeader, Pager, PAGE_SIZE, RowMenu, Spinner, TabBar, Toggle, BTN_SECONDARY, confirmar, toast, type TabItem } from '../ui/kit'
 import { Equipo, TIPOS, type TipoEquipo } from '../ui/Equipo'
 import { FichaEscuela, nombreEscuela } from '../ui/FichaEscuela'
 import { useState } from 'preact/hooks'
 import { periodoActual } from './matricula/Escolar'
 import { buildEscuelasXlsx, buildListadoXlsx, direccionEscuela, tablaEscuelas, type EscuelaListado } from '../lib/escuelasListado'
-import { cargoEquipo, escuelaEquipo, fechaEquipo, filtrarEquipos, leerEquipos, otraEscuelaEquipo, tablaEquipos } from '../lib/equiposListado'
+import { agruparEquiposPorEscuela, cargoEquipo, escuelaEquipo, esVacanteDirectivo, fechaEquipo, filtrarEquipos, leerEquipos, leerInspectoresEquipos, otraEscuelaEquipo, tablaEquipos } from '../lib/equiposListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND } from '../modules'
@@ -50,21 +50,35 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
   const { user } = useAuth()
   const [q, setQ] = useState('')
   const [nivel, setNivel] = useState('')
+  const [modalidad, setModalidad] = useState('')
+  const [inspector, setInspector] = useState('')
+  const [provisionalesComoVacantes, setProvisionalesComoVacantes] = useState(false)
+  const [soloVacantes, setSoloVacantes] = useState(false)
   const [localidad, setLocalidad] = useState('')
   const [page, setPage] = useState(1)
   const [exportando, setExportando] = useState(false)
   const dq = useDebounced(q)
   const { data, loading, error, reload } = useAsync(async () => {
-    const filas = await leerEquipos(supabase, tipo)
-    if (tipo !== 'orientacion' || user?.role !== 'distrital') return filas
+    const [filas, inspectores] = await Promise.all([
+      leerEquipos(supabase, tipo),
+      tipo === 'directivo' ? leerInspectoresEquipos(supabase) : Promise.resolve([]),
+    ])
+    if (tipo !== 'orientacion' || user?.role !== 'distrital') return { filas, inspectores }
     const pines = await estadosPin(filas.map((r) => r.id))
-    return filas.map((r) => ({ ...r, tiene_pin: pines[r.id] }))
+    return { filas: filas.map((r) => ({ ...r, tiene_pin: pines[r.id] })), inspectores }
   }, [tipo, user?.id, user?.role])
-  const filtros = { busqueda: dq, nivel, localidad }
-  const filas = filtrarEquipos(data ?? [], filtros)
-  const niveles = [...new Set((data ?? []).map((r) => r.escuela.nivel).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'es-AR'))
-  const localidades = [...new Set((data ?? []).map((r) => r.escuela.localidad).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'es-AR'))
-  const pagina = Math.min(page, Math.max(1, Math.ceil(filas.length / PAGE_SIZE)))
+  const inspectorSeleccionado = data?.inspectores.find((i) => String(i.id) === inspector)
+  const filtros = { busqueda: dq, nivel, localidad, modalidad, clavesInspector: inspector ? new Set(inspectorSeleccionado?.escuelas_asignadas ?? []) : null,
+    inspectorNombre: inspectorSeleccionado ? inspectorSeleccionado.nombre || inspectorSeleccionado.cuil : '',
+    provisionalesComoVacantes, soloVacantes }
+  const filtradas = filtrarEquipos(data?.filas ?? [], filtros)
+  const grupos = tipo === 'directivo' ? agruparEquiposPorEscuela(filtradas) : []
+  const filas = tipo === 'directivo' ? grupos.flatMap((grupo) => grupo.integrantes) : filtradas
+  const niveles = [...new Set((data?.filas ?? []).map((r) => r.escuela.nivel).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'es-AR'))
+  const modalidades = [...new Set((data?.filas ?? []).map((r) => r.escuela.modalidad).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'es-AR'))
+  const localidades = [...new Set((data?.filas ?? []).map((r) => r.escuela.localidad).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b, 'es-AR'))
+  const totalPaginas = tipo === 'directivo' ? grupos.length : filas.length
+  const pagina = Math.min(page, Math.max(1, Math.ceil(totalPaginas / PAGE_SIZE)))
   const titulo = TABS.find((t) => t.id === tipo)!.label
   const listo = !loading && !error && dq === q && !!data
   const exportar = async (formato: 'xlsx' | 'pdf') => {
@@ -85,20 +99,47 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
   }
   return <>
     <PageHeader title={titulo} subtitle={`${filas.length} registro(s) en el listado`} />
-    <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto]">
+    <div class={`grid gap-2 sm:grid-cols-2 ${tipo === 'directivo' ? 'lg:grid-cols-3 xl:grid-cols-6' : 'lg:grid-cols-[1fr_auto_auto_auto]'}`}>
       <input type="search" class={FIELD} value={q} maxLength={80} aria-label="Buscar" placeholder="Nombre, DNI, CUIL, cargo o escuela"
         onInput={(e) => { setQ(e.currentTarget.value); setPage(1) }} />
       <select class={FIELD} aria-label="Nivel" value={nivel} onChange={(e) => { setNivel(e.currentTarget.value); setPage(1) }}><option value="">Todos los niveles</option>{niveles.map((n) => <option key={n}>{n}</option>)}</select>
+      {tipo === 'directivo' && <>
+        <select class={FIELD} aria-label="Modalidad" value={modalidad} onChange={(e) => { setModalidad(e.currentTarget.value); setPage(1) }}><option value="">Todas las modalidades</option>{modalidades.map((m) => <option key={m}>{m}</option>)}</select>
+        <select class={FIELD} aria-label="Inspector" value={inspector} onChange={(e) => { setInspector(e.currentTarget.value); setPage(1) }}><option value="">Todos los inspectores</option>{data?.inspectores.map((i) => <option key={i.id} value={i.id}>{i.nombre || i.cuil}</option>)}</select>
+      </>}
       <select class={FIELD} aria-label="Localidad" value={localidad} onChange={(e) => { setLocalidad(e.currentTarget.value); setPage(1) }}><option value="">Todas las localidades</option>{localidades.map((l) => <option key={l}>{l}</option>)}</select>
-      <button class={BTN_SECONDARY} onClick={() => { setQ(''); setNivel(''); setLocalidad(''); setPage(1) }}>Limpiar</button>
+      <button class={BTN_SECONDARY} onClick={() => { setQ(''); setNivel(''); setModalidad(''); setInspector(''); setLocalidad(''); setProvisionalesComoVacantes(false); setSoloVacantes(false); setPage(1) }}>Limpiar</button>
     </div>
+    {tipo === 'directivo' && <div class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+      <Toggle label="Mostrar Provisionales como vacantes" checked={provisionalesComoVacantes} onChange={(v) => { setProvisionalesComoVacantes(v); setPage(1) }} />
+      <Toggle label="Mostrar sólo vacantes" checked={soloVacantes} onChange={(v) => { setSoloVacantes(v); setPage(1) }} />
+    </div>}
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <button type="button" class={BTN_SECONDARY} disabled={!listo || exportando || !filas.length} onClick={() => void exportar('xlsx')}><Icon name="download" class="size-4" />Excel</button>
       <button type="button" class={BTN_SECONDARY} disabled={!listo || exportando || !filas.length} onClick={() => void exportar('pdf')}><Icon name="download" class="size-4" />PDF</button>
       <span class="text-xs text-slate-500">Se exportan todos los resultados filtrados.</span>
     </div>
     {error && <div class="mt-3"><Alert tone="error">{error}</Alert></div>}
-    <Card class="mt-3">
+    {tipo === 'directivo' && !loading && !error && grupos.length > 0 ? <div class="mt-3 space-y-3">
+      {grupos.slice((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE).map((grupo) => <Card key={grupo.escuelaId}>
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-semibold">{escuelaEquipo(grupo.escuela)}</h2>
+            <p class="text-xs text-slate-600">{grupo.escuela.clave || 'Sin clave'} · CUE {grupo.escuela.cue}</p>
+            <p class="text-xs text-slate-500">{[grupo.escuela.nivel, grupo.escuela.modalidad, grupo.escuela.localidad].filter(Boolean).join(' · ')}</p>
+          </div>
+          <button type="button" class={BTN_SECONDARY} onClick={() => setParams({ e: grupo.escuelaId, v: tipo })}>Ver escuela</button>
+        </div>
+        <ul class="mt-3 divide-y divide-slate-200 border-t border-slate-200">
+          {grupo.integrantes.map((r) => <li key={r.id} class="py-3 last:pb-0">
+            <p class="font-semibold">{r.apellido_nombre}</p>
+            {(provisionalesComoVacantes || soloVacantes) && esVacanteDirectivo(r) && <div class="mt-1"><Badge tone="amber">Vacante cubierta por provisional</Badge></div>}
+            <p class="text-xs text-slate-600">{[cargoEquipo(r), r.revista?.nombre, r.toma_posesion && `Toma ${fechaEquipo(r.toma_posesion)}`, r.cuil && `CUIL ${r.cuil}`].filter(Boolean).join(' · ')}</p>
+            <p class="text-xs text-slate-500">{[r.telefono, r.email, r.cargo_base && `Cargo base: ${r.cargo_base}`].filter(Boolean).join(' · ')}</p>
+          </li>)}
+        </ul>
+      </Card>)}
+    </div> : <Card class="mt-3">
       {loading && !data ? <Spinner /> : error ? <p class="text-sm text-slate-500">No se pudo cargar el listado.</p> : !filas.length ? <EmptyState title="Sin resultados" text="Probá con otros filtros." /> :
         <ul class="-my-4 divide-y divide-slate-200">
           {filas.slice((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE).map((r) => <li key={r.id} class="flex items-start justify-between gap-3 py-3">
@@ -117,8 +158,8 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
             ]} /> : <button type="button" class={BTN_SECONDARY} onClick={() => setParams({ e: r.escuela_id, v: tipo })}>Ver escuela</button>}
           </li>)}
         </ul>}
-    </Card>
-    <Pager page={pagina} total={filas.length} onPage={setPage} />
+    </Card>}
+    <Pager page={pagina} total={totalPaginas} onPage={setPage} />
   </>
 }
 
