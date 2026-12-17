@@ -22,18 +22,21 @@ export const Logo = ({ class: cls = 'size-10' }: { class?: string }) => (
 )
 
 /** Login a dos paneles: marca a la izquierda (≥lg) y formulario a la derecha. */
-export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children?: ComponentChildren }) {
+export function AuthLayout({ title, subtitle, children, backgroundImage }: { title: string; subtitle?: string; children?: ComponentChildren; backgroundImage?: string }) {
   return (
     <div class="grid min-h-full lg:grid-cols-[1.1fr_1fr]">
       <aside class="relative hidden overflow-hidden bg-slate-900 lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div class="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(6,182,212,.4),transparent_45%),radial-gradient(circle_at_90%_90%,rgba(37,99,235,.4),transparent_45%)]" />
+        {backgroundImage ? <>
+          <img src={backgroundImage} alt="" class="absolute inset-0 size-full object-cover object-center" />
+          <div class="absolute inset-0 bg-slate-950/70" />
+        </> : <div class="absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(6,182,212,.4),transparent_45%),radial-gradient(circle_at_90%_90%,rgba(37,99,235,.4),transparent_45%)]" />}
         <div class="relative flex items-center gap-3 text-white"><Logo class="size-11" /><span class="text-lg font-semibold tracking-tight">{BRAND.name}</span></div>
         <div class="relative max-w-lg text-white">
           <p class="text-sm font-medium uppercase tracking-widest text-cyan-300">{BRAND.org}</p>
           <h2 class="mt-4 text-4xl font-bold leading-tight tracking-tight">Información educativa, clara y a mano.</h2>
           <p class="mt-4 text-base text-slate-300">Sistema de relevamiento de datos de Jefatura Distrital 3</p>
         </div>
-        <p class="relative text-xs text-slate-400">© {new Date().getFullYear()} {BRAND.org}</p>
+        <p class={`relative text-xs ${backgroundImage ? 'text-slate-200' : 'text-slate-400'}`}>© {new Date().getFullYear()} {BRAND.org}</p>
       </aside>
       <main class="flex flex-col justify-center bg-white px-5 py-10 sm:px-10">
         <div class="mx-auto w-full max-w-sm">

@@ -34,7 +34,7 @@ export function Login() {
   }
 
   return (
-    <AuthLayout title="Ingresar" subtitle="Usá tu CUE (escuelas), CUIL (inspectores) o usuario.">
+    <AuthLayout title="Ingresar" subtitle="Usá tu CUE (escuelas), CUIL (inspectores) o usuario." backgroundImage={`${import.meta.env.BASE_URL}equipo-distrital.jpg`}>
       <form onSubmit={submit} class="space-y-4">
         {err && <Alert tone="error">{err}</Alert>}
         {info && <Alert tone="success">{info}</Alert>}
