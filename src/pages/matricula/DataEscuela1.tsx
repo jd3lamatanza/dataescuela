@@ -4,7 +4,20 @@ import { useAsync } from '../../lib/hooks'
 import { useAuth } from '../../lib/auth'
 import { Alert, Card, EmptyState, FIELD, Lbl, PageHeader, Spinner, TabBar } from '../../ui/kit'
 import { MESES } from './common'
-import { DetalleMatricula } from './DataEscuela1Detalle'
+import { BotonesDescarga, DetalleMatricula } from './DataEscuela1Detalle'
+import { armarReportes, type FilaHistorica } from './DataEscuela1Reportes'
+
+const PAGINA = 1000
+
+// Las respuestas están limitadas a 1000 filas, por eso se piden por páginas.
+async function filasDelMes(ciclo: number, mes: number, codigos: string[]) {
+  const out: FilaHistorica[] = []
+  for (let desde = 0; ; desde += PAGINA) {
+    const pagina = check(await supabase.rpc('matricula_dataescuela1_filas', { p_ciclo: ciclo, p_mes: mes, p_codigos: codigos }).range(desde, desde + PAGINA - 1)) as FilaHistorica[]
+    out.push(...pagina)
+    if (pagina.length < PAGINA) return out
+  }
+}
 
 interface Registro {
   clave: string
@@ -61,12 +74,22 @@ function DataEscuela1Contenido() {
         </select>
       </Lbl>
     </Card>
-    {grupo && periodo && <Escuelas key={`${grupo}:${periodo}`} periodo={periodo}
+    {grupo && periodo && <Escuelas key={`${grupo}:${periodo}`} periodo={periodo} nombre={datos.grupos.find((g) => String(g.id) === grupo)?.nombre ?? ''}
       codigos={datos.codigos.filter((c) => String(c.agrupamiento_id) === grupo).map((c) => c.codigo)} />}
   </div>
 }
 
-function Escuelas({ periodo, codigos }: { periodo: string; codigos: string[] }) {
+function ReportesMes({ ciclo, mes, codigos, nombre }: { ciclo: number; mes: number; codigos: string[]; nombre: string }) {
+  const { data, error, loading } = useAsync(async () => armarReportes(await filasDelMes(ciclo, mes, codigos)))
+  return <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
+    <h3 class="mb-2 text-sm font-semibold text-slate-800">Reportes de {nombre} · {MESES[mes]} {ciclo}</h3>
+    {loading && !data ? <Spinner /> : error || !data ? <Alert tone="error">{error ?? 'No se pudieron preparar los reportes.'}</Alert>
+      : !data.general[0]?.filas.length ? <p class="text-sm text-slate-500">No hay datos para reportar.</p>
+      : <BotonesDescarga reportes={data} titulo={`Matrícula ${nombre} · ${MESES[mes]} ${ciclo}`} nombre={`matricula-${nombre}-${ciclo}-${String(mes).padStart(2, '0')}`} />}
+  </div>
+}
+
+function Escuelas({ periodo, codigos, nombre }: { periodo: string; codigos: string[]; nombre: string }) {
   const [busqueda, setBusqueda] = useState('')
   const [abierta, setAbierta] = useState<Registro | null>(null)
   const { data, error, loading } = useAsync(async () => {
@@ -85,6 +108,7 @@ function Escuelas({ periodo, codigos }: { periodo: string; codigos: string[] }) 
   }), { secciones: 0, matricula: 0, asistencia: 0, incompleta: false })
 
   return <Card>
+    <ReportesMes ciclo={Number(periodo.split('-')[0])} mes={Number(periodo.split('-')[1])} codigos={codigos} nombre={nombre} />
     <div class="mb-4 max-w-sm"><Lbl label="Buscar por escuela, clave o CUE"><input class={FIELD} value={busqueda} onInput={(e) => setBusqueda(e.currentTarget.value)} /></Lbl></div>
     {!registros.length ? <EmptyState title="Sin datos históricos" text="No hay escuelas con carga en este agrupamiento y mes." /> : <>
       <div class="-mx-4 overflow-x-auto">

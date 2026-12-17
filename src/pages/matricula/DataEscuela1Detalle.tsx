@@ -2,8 +2,22 @@ import { Fragment } from 'preact'
 import type { ComponentChildren } from 'preact'
 import { check, supabase } from '../../lib/supabase'
 import { useAsync } from '../../lib/hooks'
-import { Alert, Modal, Spinner } from '../../ui/kit'
+import { Alert, BTN_PRIMARY, BTN_SECONDARY, Modal, Spinner, toast } from '../../ui/kit'
 import { MESES } from './common'
+import { armarReportes, descargarHistorico, type Modo } from './DataEscuela1Reportes'
+import { Icon } from '../../ui/Icon'
+
+export function BotonesDescarga({ reportes, titulo, nombre, etiqueta = true }: { reportes: ReturnType<typeof armarReportes>; titulo: string; nombre: string; etiqueta?: boolean }) {
+  const bajar = (tipo: 'xlsx' | 'pdf', modo: Modo) => descargarHistorico(tipo, modo, reportes, titulo, nombre).catch((e) => toast.error(e.message))
+  const modos: [Modo, string][] = reportes.resumen ? [['general', 'General'], ['resumen', 'Resumen']] : [['general', 'Reporte']]
+  return <div class="flex flex-wrap gap-x-4 gap-y-2">
+    {modos.map(([modo, texto]) => <div key={modo} class="flex items-center gap-2">
+      {etiqueta && <span class="text-sm font-medium text-slate-700">{texto}</span>}
+      <button type="button" class={BTN_PRIMARY} onClick={() => bajar('xlsx', modo)}><Icon name="download" class="size-5" />Excel</button>
+      <button type="button" class={BTN_SECONDARY} onClick={() => bajar('pdf', modo)}><Icon name="download" class="size-5" />PDF</button>
+    </div>)}
+  </div>
+}
 
 export interface FilaDetalle {
   archivo: string
@@ -238,6 +252,7 @@ export function DetalleMatricula({ ciclo, mes, escuela, onClose }: { ciclo: numb
       : <div class="space-y-4">
         <p class="text-sm text-slate-600">{escuela.clave} · CUE {escuela.cue} · <strong class="text-emerald-700">Cargada</strong>{ultima && <> · Fecha de carga: {ultima.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</>}</p>
         <Cuadro archivo={data[0].archivo} escuela={nombre} items={data.map((f) => ({ f, d: f.datos_originales }))} />
+        <BotonesDescarga etiqueta={false} reportes={armarReportes(data.map((f) => ({ ...f, clave: escuela.clave })))} titulo={`${nombre} · ${MESES[mes]} ${ciclo}`} nombre={`matricula-${escuela.clave}-${ciclo}-${String(mes).padStart(2, '0')}`} />
       </div>}
   </Modal>
 }
