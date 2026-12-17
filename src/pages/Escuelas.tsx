@@ -8,7 +8,7 @@ import { FichaEscuela, nombreEscuela } from '../ui/FichaEscuela'
 import { useState } from 'preact/hooks'
 import { periodoActual } from './matricula/Escolar'
 import { buildEscuelasXlsx, buildListadoXlsx, direccionEscuela, tablaEscuelas, type EscuelaListado } from '../lib/escuelasListado'
-import { agruparEquiposPorEscuela, cargoEquipo, escuelaEquipo, esVacanteDirectivo, fechaEquipo, filtrarEquipos, leerEquipos, leerInspectoresEquipos, otraEscuelaEquipo, tablaEquipos } from '../lib/equiposListado'
+import { agruparEquiposPorEscuela, cargoEquipo, escuelaEquipo, esVacanteDirectivo, fechaEquipo, filtrarEquipos, leerEquipos, leerInspectoresEquipos, ocultarDatosVacante, otraEscuelaEquipo, tablaEquipos } from '../lib/equiposListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND } from '../modules'
@@ -54,6 +54,7 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
   const [inspector, setInspector] = useState('')
   const [provisionalesComoVacantes, setProvisionalesComoVacantes] = useState(false)
   const [soloVacantes, setSoloVacantes] = useState(false)
+  const [vacantesVacias, setVacantesVacias] = useState(false)
   const [localidad, setLocalidad] = useState('')
   const [page, setPage] = useState(1)
   const [exportando, setExportando] = useState(false)
@@ -70,7 +71,7 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
   const inspectorSeleccionado = data?.inspectores.find((i) => String(i.id) === inspector)
   const filtros = { busqueda: dq, nivel, localidad, modalidad, clavesInspector: inspector ? new Set(inspectorSeleccionado?.escuelas_asignadas ?? []) : null,
     inspectorNombre: inspectorSeleccionado ? inspectorSeleccionado.nombre || inspectorSeleccionado.cuil : '',
-    provisionalesComoVacantes, soloVacantes }
+    provisionalesComoVacantes, soloVacantes, vacantesVacias }
   const filtradas = filtrarEquipos(data?.filas ?? [], filtros)
   const grupos = tipo === 'directivo' ? agruparEquiposPorEscuela(filtradas) : []
   const filas = tipo === 'directivo' ? grupos.flatMap((grupo) => grupo.integrantes) : filtradas
@@ -108,11 +109,12 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
         <select class={FIELD} aria-label="Inspector" value={inspector} onChange={(e) => { setInspector(e.currentTarget.value); setPage(1) }}><option value="">Todos los inspectores</option>{data?.inspectores.map((i) => <option key={i.id} value={i.id}>{i.nombre || i.cuil}</option>)}</select>
       </>}
       <select class={FIELD} aria-label="Localidad" value={localidad} onChange={(e) => { setLocalidad(e.currentTarget.value); setPage(1) }}><option value="">Todas las localidades</option>{localidades.map((l) => <option key={l}>{l}</option>)}</select>
-      <button class={BTN_SECONDARY} onClick={() => { setQ(''); setNivel(''); setModalidad(''); setInspector(''); setLocalidad(''); setProvisionalesComoVacantes(false); setSoloVacantes(false); setPage(1) }}>Limpiar</button>
+      <button class={BTN_SECONDARY} onClick={() => { setQ(''); setNivel(''); setModalidad(''); setInspector(''); setLocalidad(''); setProvisionalesComoVacantes(false); setSoloVacantes(false); setVacantesVacias(false); setPage(1) }}>Limpiar</button>
     </div>
     {tipo === 'directivo' && <div class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
       <Toggle label="Mostrar Provisionales como vacantes" checked={provisionalesComoVacantes} onChange={(v) => { setProvisionalesComoVacantes(v); setPage(1) }} />
       <Toggle label="Mostrar sólo vacantes" checked={soloVacantes} onChange={(v) => { setSoloVacantes(v); setPage(1) }} />
+      <Toggle label="Mostrar Vacantes Vacías" checked={vacantesVacias} onChange={(v) => { setVacantesVacias(v); setPage(1) }} />
     </div>}
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <button type="button" class={BTN_SECONDARY} disabled={!listo || exportando || !filas.length} onClick={() => void exportar('xlsx')}><Icon name="download" class="size-4" />Excel</button>
@@ -120,7 +122,7 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
       <span class="text-xs text-slate-500">Se exportan todos los resultados filtrados.</span>
     </div>
     {error && <div class="mt-3"><Alert tone="error">{error}</Alert></div>}
-    {tipo === 'directivo' && !loading && !error && grupos.length > 0 ? <div class="mt-3 space-y-3">
+    {tipo === 'directivo' && (!loading || !!data) && !error && grupos.length > 0 ? <div class="mt-3 space-y-3">
       {grupos.slice((pagina - 1) * PAGE_SIZE, pagina * PAGE_SIZE).map((grupo) => <Card key={grupo.escuelaId}>
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -132,10 +134,16 @@ function ListadoEquipos({ tipo }: { tipo: TipoEquipo }) {
         </div>
         <ul class="mt-3 divide-y divide-slate-200 border-t border-slate-200">
           {grupo.integrantes.map((r) => <li key={r.id} class="py-3 last:pb-0">
-            <p class="font-semibold">{r.apellido_nombre}</p>
-            {(provisionalesComoVacantes || soloVacantes) && esVacanteDirectivo(r) && <div class="mt-1"><Badge tone="amber">Vacante cubierta por provisional</Badge></div>}
-            <p class="text-xs text-slate-600">{[cargoEquipo(r), r.revista?.nombre, r.toma_posesion && `Toma ${fechaEquipo(r.toma_posesion)}`, r.cuil && `CUIL ${r.cuil}`].filter(Boolean).join(' · ')}</p>
-            <p class="text-xs text-slate-500">{[r.telefono, r.email, r.cargo_base && `Cargo base: ${r.cargo_base}`].filter(Boolean).join(' · ')}</p>
+            {ocultarDatosVacante(r, filtros) ? <>
+              <p class="font-semibold">{cargoEquipo(r)}</p>
+              <div class="mt-1"><Badge tone="amber">Vacante</Badge></div>
+            </> : <>
+              <p class="text-xs text-slate-600">{[cargoEquipo(r), r.revista?.nombre].filter(Boolean).join(' · ')}</p>
+              <p class="font-semibold">{r.apellido_nombre}</p>
+              {(provisionalesComoVacantes || soloVacantes) && esVacanteDirectivo(r) && <div class="mt-1"><Badge tone="amber">Vacante cubierta por provisional</Badge></div>}
+              <p class="text-xs text-slate-600">{[r.toma_posesion && `Toma ${fechaEquipo(r.toma_posesion)}`, r.cuil && `CUIL ${r.cuil}`].filter(Boolean).join(' · ')}</p>
+              <p class="text-xs text-slate-500">{[r.telefono, r.email, r.cargo_base && `Cargo base: ${r.cargo_base}`].filter(Boolean).join(' · ')}</p>
+            </>}
           </li>)}
         </ul>
       </Card>)}

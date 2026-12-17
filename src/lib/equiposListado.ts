@@ -29,6 +29,7 @@ export interface FiltrosEquipos {
   inspectorNombre?: string
   provisionalesComoVacantes?: boolean
   soloVacantes?: boolean
+  vacantesVacias?: boolean
 }
 
 export interface InspectorEquipo { id: number; nombre: string | null; cuil: string; escuelas_asignadas: string[] }
@@ -65,6 +66,7 @@ export const escuelaEquipo = (e: EquipoListado['escuela']) =>
   [e.codigo, e.numero].filter((v) => v != null && v !== '').join(' ') || e.clave || e.cue
 export const cargoEquipo = (r: EquipoListado) => typeof r.cargo === 'string' ? r.cargo : r.cargo?.nombre ?? ''
 export const esVacanteDirectivo = (r: EquipoListado) => r.revista?.nombre.trim().toLocaleLowerCase('es-AR') === 'provisional'
+export const ocultarDatosVacante = (r: EquipoListado, filtros: FiltrosEquipos) => !!filtros.vacantesVacias && esVacanteDirectivo(r)
 export const otraEscuelaEquipo = (r: EquipoListado) => r.otra_escuela ? `Sí${r.otra_escuela_detalle ? ` · ${r.otra_escuela_detalle}` : ''}` : 'No'
 export const fechaEquipo = (v: string | null | undefined) => v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split('-').reverse().join('/') : v ?? ''
 
@@ -76,7 +78,7 @@ export function filtrarEquipos(filas: EquipoListado[], filtros: FiltrosEquipos):
     && (!filtros.clavesInspector || (!!r.escuela.clave && filtros.clavesInspector.has(r.escuela.clave)))
     && (!filtros.localidad || r.escuela.localidad === filtros.localidad)
     && (!filtros.soloVacantes || esVacanteDirectivo(r))
-    && (!q || [r.apellido_nombre, r.cuil, r.dni, cargoEquipo(r), r.escuela.clave, r.escuela.cue,
+    && (!q || [...(ocultarDatosVacante(r, filtros) ? [] : [r.apellido_nombre, r.cuil, r.dni]), cargoEquipo(r), r.escuela.clave, r.escuela.cue,
       escuelaEquipo(r.escuela), r.escuela.nivel, r.escuela.localidad].some((v) => String(v ?? '').toLocaleLowerCase('es-AR').includes(q))))
 }
 
@@ -98,26 +100,36 @@ export function agruparEquiposPorEscuela(filas: EquipoListado[]): { escuelaId: n
 
 export function tablaEquipos(filas: EquipoListado[], tipo: TipoEquipo, filtros: FiltrosEquipos, organizacion: string): Table {
   const esi = tipo === 'esi'
-  const mostrarVacantes = tipo === 'directivo' && (filtros.provisionalesComoVacantes || filtros.soloVacantes)
+  const mostrarVacantes = tipo === 'directivo' && (filtros.provisionalesComoVacantes || filtros.soloVacantes || filtros.vacantesVacias)
   const nombres: Record<TipoEquipo, string> = { directivo: 'Equipos directivos', orientacion: 'Equipos de orientación', esi: 'Referentes ESI' }
   const detalles = [filtros.nivel && `Nivel: ${filtros.nivel}`, filtros.modalidad && `Modalidad: ${filtros.modalidad}`,
     filtros.inspectorNombre && `Inspector: ${filtros.inspectorNombre}`, filtros.localidad && `Localidad: ${filtros.localidad}`,
     tipo === 'directivo' && filtros.soloVacantes && 'Sólo vacantes',
+    tipo === 'directivo' && filtros.vacantesVacias && 'Vacantes sin datos de provisionales',
     filtros.busqueda.trim() && `Búsqueda: ${filtros.busqueda.trim()}`, `${filas.length} registro(s)`].filter(Boolean).join(' · ')
   return {
     title: nombres[tipo],
     subtitle: `${organizacion} · ${detalles}`,
     headers: esi
       ? ['Escuela', 'Clave', 'CUE', 'Apellido y nombre', 'DNI', 'Cargo', 'Área', 'Turno', 'Otra escuela']
-      : ['Escuela', 'Clave', 'CUE', 'Apellido y nombre', 'CUIL', 'Cargo', 'Revista', 'Toma', 'Contacto', ...(tipo === 'directivo' ? ['Cargo base'] : []), ...(mostrarVacantes ? ['Vacancia'] : [])],
-    widths: esi ? [13, 14, 14, 25, 12, 16, 16, 12, 18] : [13, 14, 14, 25, 15, 16, 16, 12, 27, ...(tipo === 'directivo' ? [16] : []), ...(mostrarVacantes ? [20] : [])],
-    rows: filas.map((r) => [
-      escuelaEquipo(r.escuela), r.escuela.clave ?? '', r.escuela.cue, r.apellido_nombre,
-      ...(esi
-        ? [r.dni ?? '', cargoEquipo(r), r.area ?? '', r.turno ?? '', otraEscuelaEquipo(r)]
-        : [r.cuil ?? '', cargoEquipo(r), r.revista?.nombre ?? '', fechaEquipo(r.toma_posesion),
-          [r.telefono, r.email].filter(Boolean).join(' · '), ...(tipo === 'directivo' ? [r.cargo_base ?? ''] : []),
-          ...(mostrarVacantes ? [esVacanteDirectivo(r) ? 'Vacante cubierta por provisional' : ''] : [])]),
-    ]),
+      : tipo === 'directivo'
+        ? ['Escuela', 'Clave', 'CUE', 'Cargo', 'Revista', 'Apellido y nombre', 'CUIL', 'Toma', 'Contacto', 'Cargo base', ...(mostrarVacantes ? ['Vacancia'] : [])]
+        : ['Escuela', 'Clave', 'CUE', 'Apellido y nombre', 'CUIL', 'Cargo', 'Revista', 'Toma', 'Contacto'],
+    widths: esi ? [13, 14, 14, 25, 12, 16, 16, 12, 18]
+      : tipo === 'directivo' ? [13, 14, 14, 16, 16, 25, 15, 12, 27, 16, ...(mostrarVacantes ? [20] : [])]
+        : [13, 14, 14, 25, 15, 16, 16, 12, 27],
+    rows: filas.map((r) => {
+      const vacanteVacia = tipo === 'directivo' && ocultarDatosVacante(r, filtros)
+      return [
+        escuelaEquipo(r.escuela), r.escuela.clave ?? '', r.escuela.cue,
+        ...(tipo === 'directivo'
+          ? [cargoEquipo(r), vacanteVacia ? '' : r.revista?.nombre ?? '', vacanteVacia ? '' : r.apellido_nombre, vacanteVacia ? '' : r.cuil ?? '',
+            vacanteVacia ? '' : fechaEquipo(r.toma_posesion), vacanteVacia ? '' : [r.telefono, r.email].filter(Boolean).join(' · '),
+            vacanteVacia ? '' : r.cargo_base ?? '', ...(mostrarVacantes ? [esVacanteDirectivo(r) ? vacanteVacia ? 'Vacante' : 'Vacante cubierta por provisional' : ''] : [])]
+          : esi
+            ? [r.apellido_nombre, r.dni ?? '', cargoEquipo(r), r.area ?? '', r.turno ?? '', otraEscuelaEquipo(r)]
+            : [r.apellido_nombre, r.cuil ?? '', cargoEquipo(r), r.revista?.nombre ?? '', fechaEquipo(r.toma_posesion), [r.telefono, r.email].filter(Boolean).join(' · ')]),
+      ]
+    }),
   }
 }
