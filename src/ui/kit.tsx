@@ -2,6 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { createPortal } from 'preact/compat'
 import type { ComponentChildren } from 'preact'
 import { Icon, type IconKey as IconName } from './Icon'
+import { MODULES } from '../modules'
+import { useRoute } from '../lib/router'
+import { estiloModulo } from './sidebarMenu'
 
 export const FIELD = 'block w-full min-h-11 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 shadow-sm focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 disabled:bg-slate-100 disabled:text-slate-500'
 export const BTN_PRIMARY = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-gradient-to-b from-cyan-500 to-sky-600 px-4 text-sm font-semibold text-white shadow-sm hover:from-cyan-600 hover:to-sky-700 disabled:opacity-50'
@@ -20,15 +23,24 @@ export const Card = ({ title, action, class: cls = '', children }: { title?: str
   </section>
 )
 
-export const PageHeader = ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ComponentChildren }) => (
-  <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
-    <div>
-      <h1 class="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
-      {subtitle && <p class="mt-1 text-sm text-slate-500">{subtitle}</p>}
+export const PageHeader = ({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ComponentChildren }) => {
+  const { path } = useRoute()
+  const modulo = MODULES.filter((m) => !m.userMenu && (m.path === '/' ? path === '/' : path === m.path || path.startsWith(`${m.path}/`)))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+  const estilo = modulo && estiloModulo(modulo)
+  return (
+    <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 class="flex items-center gap-2.5 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          {estilo && <span class="icono-modulo shrink-0" style={{ '--icono-claro': estilo.claro, '--icono-oscuro': estilo.oscuro }} aria-hidden="true"><Icon name={estilo.icon} class="size-6 sm:size-7" /></span>}
+          {title}
+        </h1>
+        {subtitle && <p class="mt-1 text-sm text-slate-500">{subtitle}</p>}
+      </div>
+      {actions && <div class="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
-    {actions && <div class="flex flex-wrap items-center gap-2">{actions}</div>}
-  </div>
-)
+  )
+}
 
 const TONES = {
   slate: 'bg-slate-100 text-slate-700 ring-slate-200',

@@ -12,6 +12,8 @@
     --chart-muted: #cbd5e1;
   }
   .dark body { color: #e2e8f0; }
+  .icono-modulo { color: var(--icono-claro); }
+  .dark .icono-modulo { color: var(--icono-oscuro); }
   .dark .bg-white { background-color: #1e293b; }
   .dark .bg-white\/95 { background-color: rgb(30 41 59 / 95%); }
   .dark .bg-slate-50 { background-color: #172235; }
