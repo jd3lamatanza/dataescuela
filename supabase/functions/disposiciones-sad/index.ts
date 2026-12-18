@@ -1,12 +1,25 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts'
+import nodemailer from 'npm:nodemailer@10.6.7'
+import { Buffer } from 'node:buffer'
 import { tokenDrive } from '../_shared/firmas-drive.ts'
-import { remitente, validarConfiguracion, type ConfiguracionEmail } from '../_shared/configuracion-email.ts'
+import { validarConfiguracion, type ConfiguracionEmail } from '../_shared/configuracion-email.ts'
 
 const origin = (() => { try { return new URL(Deno.env.get('APP_PUBLIC_URL') ?? '').origin } catch { return '' } })()
 const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Cache-Control': 'no-store', Vary: 'Origin' }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...headers, 'Content-Type': 'application/json' } })
 type Archivo = { nombre: string; mime: string; bytes: number; drive_file_id: string }
+
+function htmlFormulario(datos: unknown): string {
+  if (!Array.isArray(datos) || !datos.length || datos.some((fila) =>
+    !Array.isArray(fila) || fila.length !== 2 || fila.some((valor) => typeof valor !== 'string'))) {
+    throw new Error('Los datos del formulario no están disponibles.')
+  }
+  const escapar = (valor: string) => valor.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+  const filas = datos.map(([etiqueta, valor], indice) =>
+    `<tr style="background-color:${indice % 2 ? '#f1f5f9' : '#ffffff'}"><th scope="row" style="padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid #e2e8f0;color:#334155">${escapar(etiqueta)}</th><td style="padding:10px 12px;vertical-align:top;border-bottom:1px solid #e2e8f0;color:#0f172a;overflow-wrap:anywhere">${escapar(valor).replace(/\r\n|\r|\n/g, '<br>')}</td></tr>`).join('')
+  return `<!doctype html><html lang="es"><body style="margin:0;padding:20px;font-family:Arial,sans-serif;color:#0f172a"><table role="table" style="width:100%;max-width:760px;border-collapse:collapse;font-size:14px;line-height:1.5">${filas}</table></body></html>`
+}
 
 async function leerArchivo(respuesta: Response, limite: number): Promise<Uint8Array> {
   if (!respuesta.body) throw new Error('El archivo de Drive no tiene contenido.')
@@ -55,25 +68,26 @@ Deno.serve(async (req) => {
     const body = await req.json()
     if (!Number.isSafeInteger(body.disposicion_id) || body.disposicion_id < 1 ||
         typeof body.destino !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.destino) ||
-        typeof body.mensaje !== 'string' ||
         !Array.isArray(body.archivos) || body.archivos.some((v: unknown) => !Number.isSafeInteger(v) || Number(v) < 1) ||
         typeof body.pdf_final !== 'boolean') return json({ error: 'Solicitud inválida.' }, 400)
     const claim = await admin.rpc('disposicion_envio_sad_iniciar', {
       p_id: body.disposicion_id, p_actor: who.data.user.id, p_destino: body.destino,
-      p_mensaje: body.mensaje, p_archivos: body.archivos, p_final: body.pdf_final,
+      p_mensaje: '', p_archivos: body.archivos, p_final: body.pdf_final,
     })
     if (claim.error) return json({ error: claim.error.message }, 409)
     envio = claim.data as string
     const [registro, config] = await Promise.all([
-      admin.from('disposicion_envios_sad').select('destinatario,asunto,mensaje,adjuntos').eq('id', envio).single(),
+      admin.from('disposicion_envios_sad').select('destinatario,asunto,mensaje,datos_formulario,adjuntos').eq('id', envio).single(),
       admin.from('configuracion_email').select('salidas_destino,sistema_remitente,respuesta,nombre_remitente').eq('id', true).maybeSingle(),
     ])
     if (registro.error) throw registro.error
     if (config.error) throw config.error
     const configuracion = config.data as ConfiguracionEmail | null
-    if (configuracion) validarConfiguracion(configuracion)
+    if (!configuracion) throw new Error('No hay configuración de correo.')
+    validarConfiguracion(configuracion)
+    const html = htmlFormulario(registro.data.datos_formulario)
     const archivos = registro.data.adjuntos as Archivo[]
-    const attachments: { filename: string; content: Uint8Array; encoding: 'binary'; contentType: string }[] = []
+    const attachments: { filename: string; content: Buffer; contentType: string }[] = []
     if (archivos.length) {
       const token = await tokenDrive()
       let total = 0
@@ -83,18 +97,18 @@ Deno.serve(async (req) => {
         const content = await leerArchivo(respuesta, Math.min(Number(archivo.bytes), 15728640 - total))
         total += content.length
         if (content.length !== Number(archivo.bytes) || total > 15728640) throw new Error('El tamaño de un archivo cambió o supera el límite.')
-        attachments.push({ filename: archivo.nombre.replace(/[\x00-\x1f\x7f]/g, '_'), content, encoding: 'binary', contentType: archivo.mime })
+        attachments.push({ filename: archivo.nombre.replace(/[\x00-\x1f\x7f]/g, '_'), content: Buffer.from(content), contentType: archivo.mime })
       }
     }
-    const mailer = new SMTPClient({ connection: { hostname: 'smtp.gmail.com', port: 465, tls: true, auth: { username: smtpUser, password: smtpPassword } } })
+    const mailer = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: smtpUser, pass: smtpPassword } })
     try {
       const inicio = await admin.rpc('disposicion_envio_sad_estado', { p_id: envio, p_estado: 'enviando' })
       if (inicio.error) throw inicio.error
       iniciadoSmtp = true
-      await mailer.send({
-        from: configuracion ? remitente(configuracion) : `DataEscuela <${smtpUser}>`,
-        to: registro.data.destinatario, ...(configuracion ? { replyTo: configuracion.respuesta } : {}),
-        subject: registro.data.asunto, content: registro.data.mensaje, attachments,
+      await mailer.sendMail({
+        from: { name: configuracion.nombre_remitente, address: configuracion.sistema_remitente },
+        to: registro.data.destinatario, replyTo: configuracion.respuesta,
+        subject: registro.data.asunto, text: registro.data.mensaje, html, attachments,
       })
       const final = await admin.rpc('disposicion_envio_sad_estado', { p_id: envio, p_estado: 'enviado' })
       if (final.error) throw final.error

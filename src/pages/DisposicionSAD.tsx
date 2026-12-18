@@ -45,8 +45,6 @@ async function cargarHistorial(id: number): Promise<Envio[]> {
 
 export function DisposicionSAD({ registro, onEnviado }: { registro: Disposicion; onEnviado(): void }) {
   const [destino, setDestino] = useState('')
-  const asunto = `Jefatura Distrital 3 - ${registro.tipo} de ${registro.docente_nombre}. ${registro.cargo_cubrir} de ${registro.escuela_cubrir_nombre}`.replace(/[\x00-\x1f\x7f]/g, ' ')
-  const [mensaje, setMensaje] = useState('Buenos días:\n\nRemitimos los datos de la disposición para su intervención.\n\nSaludos cordiales.')
   const [seleccion, setSeleccion] = useState<number[]>([])
   const [pdfFinal, setPdfFinal] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -79,7 +77,7 @@ export function DisposicionSAD({ registro, onEnviado }: { registro: Disposicion;
         respuesta = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/disposiciones-sad`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${sesion.session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ disposicion_id: registro.id, destino, mensaje, archivos: seleccion, pdf_final: pdfFinal }),
+          body: JSON.stringify({ disposicion_id: registro.id, destino, archivos: seleccion, pdf_final: pdfFinal }),
         })
       } catch {
         throw new Error('Se perdió la conexión. Revisá el historial y la casilla antes de reintentar: el correo podría haberse enviado.')
@@ -96,7 +94,7 @@ export function DisposicionSAD({ registro, onEnviado }: { registro: Disposicion;
   const totalBytes = bytes + (pdfFinal ? Number(data?.final?.bytes ?? 0) : 0)
   return <section class="space-y-3 rounded-xl border border-sky-200 bg-sky-50/50 p-4">
     <h2 class="font-semibold text-sky-900">Envío a SAD</h2>
-    <p class="text-sm text-slate-600">El correo incluye automáticamente todos los datos guardados de la disposición. Seleccioná los archivos que deseás adjuntar (máximo 15 MB).</p>
+    <p class="text-sm text-slate-600">El correo incluye los datos guardados del formulario. Guardá los cambios antes de enviar y seleccioná los archivos que deseás adjuntar (máximo 15 MB).</p>
     {error && <Alert tone="error">{error}</Alert>}
     {loading && !data ? <Spinner /> : data && <>
       {registro.estado === 'Finalizada' ? <Alert tone="info">No se puede enviar una disposición aprobada.</Alert> : <>
@@ -105,8 +103,6 @@ export function DisposicionSAD({ registro, onEnviado }: { registro: Disposicion;
           <option value="">Seleccioná un destinatario…</option>
           {data.destinos.map((d) => <option key={d.id} value={d.id}>SAD {d.sad} · {d.nombre} · {d.email}</option>)}
         </select></Lbl>
-        <Lbl label="Asunto"><input class={FIELD} value={asunto} readOnly /></Lbl>
-        <Lbl label="Mensaje adicional (opcional)"><textarea class={FIELD} rows={5} maxLength={10000} value={mensaje} disabled={busy} onInput={(e) => setMensaje(e.currentTarget.value)} /></Lbl>
         <fieldset class="space-y-2"><legend class="text-sm font-medium text-slate-700">Archivos para adjuntar</legend>
           {!data.archivos.length && !data.final && <p class="text-sm text-slate-500">No hay archivos guardados.</p>}
           {data.archivos.map((a) => <label key={a.id} class="flex items-center gap-2 text-sm"><input type="checkbox" checked={seleccion.includes(a.id)} disabled={busy}

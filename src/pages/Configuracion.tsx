@@ -275,7 +275,7 @@ function Formulario({ inicial, onGuardado }: { inicial: DatosEmail | null; onGua
     finally { setGuardando(false) }
   }
   return <Card title="Email" class="max-w-3xl">
-    <p class="mb-4 text-sm text-slate-600">Estas direcciones se usan para los correos de salidas educativas y recuperación de acceso. La dirección del sistema debe ser la cuenta SMTP configurada o un alias autorizado en Gmail; este formulario no modifica las credenciales SMTP.</p>
+    <p class="mb-4 text-sm text-slate-600">Estas direcciones se usan para los correos de salidas educativas, recuperación de acceso y disposiciones a SAD. La dirección del sistema debe ser la cuenta SMTP configurada o un alias autorizado en Gmail; este formulario no modifica las credenciales SMTP.</p>
     {!inicial && <div class="mb-4"><Alert tone="info">Aún no se guardó una configuración. Hasta entonces se usan las direcciones configuradas previamente en el servidor.</Alert></div>}
     <form onSubmit={guardar} class="space-y-4">
       {error && <Alert tone="error">{error}</Alert>}

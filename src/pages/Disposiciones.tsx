@@ -429,7 +429,7 @@ function Formulario({ registro, data, distrito, pagina = false, onClose, onDone,
   }
   const campo = (label: string, key: keyof typeof f, type = 'text') => <Lbl label={label}><input class={FIELD} type={type} required value={f[key]} onInput={(e) => actualizar(key, e.currentTarget.value)} /></Lbl>
   const select = (label: string, key: keyof typeof f, options: string[]) => <Lbl label={label}><select class={FIELD} required value={f[key]} onChange={(e) => actualizar(key, e.currentTarget.value)}><option value="">Seleccioná…</option>{options.map((v) => <option key={v} value={v}>{v}</option>)}</select></Lbl>
-  return <ContenedorFormulario pagina={pagina} titulo={registro ? `Disposición #${registro.id}` : 'Nueva disposición'} onClose={() => { if (!busy) onClose() }}>
+  const acciones = <>
     {pagina && registro && <DisposicionSAD registro={registro} onEnviado={() => onActualizado?.()} />}
     {pagina && registro && <h2 class="mt-5 text-lg font-semibold text-slate-900">Gestión del trámite</h2>}
     {registro && <section class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
@@ -487,6 +487,9 @@ function Formulario({ registro, data, distrito, pagina = false, onClose, onDone,
         } finally { setBusy(false) }
       }}>Guardar estado</button>
     </section>}
+  </>
+  return <ContenedorFormulario pagina={pagina} titulo={registro ? `Disposición #${registro.id}` : 'Nueva disposición'} onClose={() => { if (!busy) onClose() }}>
+    {!pagina && acciones}
     {pagina && <h2 class="mt-5 text-lg font-semibold text-slate-900">Datos y documentación</h2>}
     <form class="space-y-4" onSubmit={guardar}>
       {error && <Alert tone="error">{error}</Alert>}
@@ -534,5 +537,6 @@ function Formulario({ registro, data, distrito, pagina = false, onClose, onDone,
       {registro && <Seguimiento id={registro.id} />}
       <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY} disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div>
     </form>
+    {pagina && acciones}
   </ContenedorFormulario>
 }
