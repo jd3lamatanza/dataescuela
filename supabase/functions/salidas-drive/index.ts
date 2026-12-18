@@ -13,6 +13,7 @@ class HttpError extends Error { constructor(public status: number, message: stri
 const env = (k: string) => Deno.env.get(k) ?? ''
 const clean = (s: string) => s.replace(/[\r\n]+/g, ' ').trim()
 const safeName = (s: string) => clean(s).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 150) || 'archivo'
+const crearAdmin = () => createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } })
 
 async function driveToken() {
   const r = await fetch('https://oauth2.googleapis.com/token', {
@@ -47,7 +48,7 @@ async function findOrCreateFolder(token: string, name: string, parent: string) {
 }
 
 // DRIVE_FOLDER_ID / {clave de la escuela} / {fecha de carga}
-async function ensureFolder(admin: ReturnType<typeof createClient>, token: string, s: { id: number; clave: string | null; cue: string; drive_folder_id: string | null }) {
+async function ensureFolder(admin: ReturnType<typeof crearAdmin>, token: string, s: { id: number; clave: string | null; cue: string; drive_folder_id: string | null }) {
   if (s.drive_folder_id) return s.drive_folder_id
   const escuela = await findOrCreateFolder(token, safeName(s.clave ?? s.cue), env('DRIVE_FOLDER_ID'))
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date())
@@ -65,13 +66,50 @@ Deno.serve(async (req) => {
     if (!auth.startsWith('Bearer ')) throw new HttpError(401, 'Sesión requerida')
     const url = env('SUPABASE_URL')
     const user = createClient(url, env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false } })
-    const admin = createClient(url, env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } })
+    const admin = crearAdmin()
     const { data: who } = await user.auth.getUser()
     if (!who?.user) throw new HttpError(401, 'Sesión inválida')
 
     const body = await req.json()
     const action = String(body?.action ?? '')
     const salidaId = Number(body?.salida_id)
+
+    if (action === 'delete-salida') {
+      if (!Number.isSafeInteger(salidaId) || salidaId < 1 || typeof body.pin !== 'string') throw new HttpError(400, 'Solicitud inválida')
+      const inicio = await user.rpc('salida_eliminar_iniciar', { p_id: salidaId, p_pin: body.pin })
+      if (inicio.error) throw new HttpError(409, inicio.error.message)
+      if (inicio.data) throw new HttpError(400, String(inicio.data))
+      try {
+        const archivos = await admin.rpc('salida_eliminar_archivos', { p_id: salidaId })
+        if (archivos.error) throw archivos.error
+        const progreso = await admin.rpc('salida_eliminar_progreso', { p_id: salidaId })
+        if (progreso.error) throw progreso.error
+        if (!Array.isArray(archivos.data) || !Array.isArray(progreso.data) ||
+          archivos.data.some((a: { drive_file_id?: unknown }) => typeof a.drive_file_id !== 'string') ||
+          progreso.data.some((v: unknown) => typeof v !== 'string')) throw new Error('Progreso de eliminación inválido')
+        const borrados = new Set<string>(progreso.data)
+        const pendientes = [...new Set<string>(archivos.data.map((a: { drive_file_id: string }) => a.drive_file_id))].filter((id) => !borrados.has(id))
+        if (pendientes.length) {
+          const token = await driveToken()
+          for (const archivo of pendientes) {
+            const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(archivo)}?supportsAllDrives=true`, {
+              method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
+            })
+            if (r.status === 404) throw new HttpError(409, 'No se pudo verificar un documento en Drive. Revisá si existe y si la cuenta conserva acceso antes de reintentar.')
+            if (!r.ok) throw new Error('No se pudo eliminar un documento de Drive')
+            const guardado = await admin.rpc('salida_eliminar_progreso', { p_id: salidaId, p_archivo: archivo })
+            if (guardado.error) throw guardado.error
+          }
+        }
+        const final = await admin.rpc('salida_eliminar_finalizar', { p_id: salidaId })
+        if (final.error) throw final.error
+      } catch (e) {
+        console.error('Eliminación de salida:', e instanceof Error ? e.message : String(e))
+        if (e instanceof HttpError) throw new HttpError(e.status, `La eliminación quedó pendiente. ${e.message}`)
+        throw new HttpError(503, 'No se completó la eliminación. Algunos documentos podrían haberse eliminado; volvé a intentar con el PIN.')
+      }
+      return json({ ok: true })
+    }
 
     // La visibilidad la decide la RLS con el usuario real de la sesión
     const loadSalida = async (id: number) => {
@@ -126,7 +164,7 @@ Deno.serve(async (req) => {
         throw new HttpError(400, 'Solo se admiten archivos PDF')
       }
       const { error } = await admin.from('salida_archivos').insert({ salida_id: salidaId, nombre: f.name, mime: f.mimeType, bytes: Number(f.size ?? 0), drive_file_id: f.id })
-      if (error) throw new HttpError(500, 'No se pudo registrar el archivo')
+      if (error) { console.error('File registration failed:', error.message); throw new HttpError(500, 'No se pudo registrar el archivo. Podría haber quedado en Drive; revisá la carpeta antes de reintentar.') }
       return json({ ok: true })
     }
 

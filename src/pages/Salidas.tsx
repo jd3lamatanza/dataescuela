@@ -2,13 +2,13 @@ import { useEffect, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useAsync, useDebounced } from '../lib/hooks'
-import { descargarArchivo, primerNoPdf, subirArchivo, urlVistaPrevia } from '../lib/salidas'
+import { descargarArchivo, eliminarSalida, primerNoPdf, subirArchivo, urlVistaPrevia } from '../lib/salidas'
 import { coincideBusquedaSalidas, consultaSalidas, leerSalidasFiltradas, limpiarBusquedaSalidas, tablaSalidas, type SalidaListado } from '../lib/salidasListado'
 import { buildListadoXlsx } from '../lib/escuelasListado'
 import { buildPdf } from '../lib/export'
 import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND, ROLE_LABELS, type Role } from '../modules'
-import { Alert, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, confirmar, toast } from '../ui/kit'
+import { Alert, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, RowMenu, Spinner, confirmar, toast } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 import { col } from '../ui/Calendario'
 
@@ -70,6 +70,7 @@ function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
   const [pagina, setPagina] = useState(1)
   const [tamano, setTamano] = useState(20)
   const [abierta, setAbierta] = useState<number | null>(null)
+  const [eliminando, setEliminando] = useState<Salida | null>(null)
   const [nueva, setNueva] = useState(false)
   const [exportando, setExportando] = useState(false)
   const busqueda = limpiarBusquedaSalidas(q)
@@ -83,7 +84,10 @@ function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
     if (s.error) throw s.error
     if (e.error) throw e.error
     if (s.count == null) throw new Error('No se pudo contar las salidas.')
-    return { salidas: s.data as Salida[], estados: e.data as Estado[], total: s.count, busqueda: dq, estado, pagina, tamano }
+    const salidas = s.data as Salida[]
+    const pendientes = salidas.length ? await supabase.from('salida_eliminaciones').select('salida_id').in('salida_id', salidas.map((salida) => salida.id)) : null
+    if (pendientes?.error) throw pendientes.error
+    return { salidas, pendientes: new Set(pendientes?.data?.map((fila) => fila.salida_id) ?? []), estados: e.data as Estado[], total: s.count, busqueda: dq, estado, pagina, tamano }
   }, [dq, estado, pagina, tamano])
 
   useEffect(() => {
@@ -132,22 +136,50 @@ function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
     {error && <div class="mt-3"><Alert tone="error">{error}</Alert></div>}
     <div class="mt-3 space-y-2">
       {!listo ? !error && <Spinner /> : !data?.salidas.length ? <Card><EmptyState title="Sin salidas" text="No hay salidas con esos criterios." /></Card> : data.salidas.map((s) => (
-        <button key={s.id} type="button" onClick={() => setAbierta(s.id)} class="flex w-full items-center gap-3 rounded-lg border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-sky-300 hover:bg-sky-50">
+        <div key={s.id} class="flex items-center rounded-lg border border-slate-200 bg-white pr-3 shadow-sm">
+        <button type="button" onClick={() => setAbierta(s.id)} disabled={data.pendientes.has(s.id)} class="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-3 text-left hover:bg-sky-50 disabled:opacity-60">
           <span class={`flex size-10 shrink-0 items-center justify-center rounded-lg border ${col(data.estados.find((e) => e.id === s.estado_id)?.color).card}`}><Icon name="bus" /></span>
           <span class="min-w-0 flex-1">
             <span class="block truncate font-medium text-slate-900"><span class="text-slate-500">Id: {s.id_hex}</span> · {s.titulo}</span>
             <span class="block truncate text-xs text-slate-500">{fecha(s.fecha)} · {s.destino} · {s.escuela}{s.clave ? ` (${s.clave})` : ''}</span>
             <span class="block text-xs text-slate-500">{tipos.find((t) => t.id === s.tipo_id)?.nombre ?? 'Tipo sin especificar'}</span>
             {s.visado_at && <span class="mt-1 block text-xs font-medium text-emerald-700">✓ {textoVisado(s)}</span>}
+            {data.pendientes.has(s.id) && <span class="mt-1 block text-xs text-red-700">Eliminación pendiente: reintentá para completarla.</span>}
           </span>
           <EstadoChip e={data.estados.find((e) => e.id === s.estado_id)} />
         </button>
+        <RowMenu flotante items={[
+          ...(!data.pendientes.has(s.id) ? [{ label: 'Ver detalle', onClick: () => setAbierta(s.id) }] : []),
+          { label: data.pendientes.has(s.id) ? 'Reintentar eliminación' : 'Eliminar', danger: true, onClick: () => setEliminando(s) },
+        ]} />
+        </div>
       ))}
     </div>
     {listo && data && <>{data.total <= tamano && <p class="mt-3 text-sm text-slate-500">{data.total} salida(s)</p>}<Pager page={pagina} total={data.total} size={tamano} onPage={setPagina} /></>}
     {nueva && <Formulario distrital tipos={tipos} onClose={() => setNueva(false)} onDone={(id) => { setNueva(false); reload(); setAbierta(id) }} />}
     {abierta != null && <Detalle id={abierta} tipos={tipos} estados={data?.estados ?? []} onClose={() => setAbierta(null)} onChange={reload} />}
+    {eliminando && <EliminarSalida salida={eliminando} onClose={() => { setEliminando(null); reload() }} onDone={() => { setEliminando(null); reload() }} />}
   </>
+}
+
+function EliminarSalida({ salida, onClose, onDone }: { salida: Salida; onClose(): void; onDone(): void }) {
+  const [pin, setPin] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const eliminar = async (e: Event) => {
+    e.preventDefault(); setError(''); setBusy(true)
+    try { await eliminarSalida(salida.id, pin); toast.ok('Salida eliminada'); onDone() }
+    catch (e) { setPin(''); setError(e instanceof Error ? e.message : String(e)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title="Eliminar salida educativa" onClose={busy ? () => {} : onClose}>
+    <form class="space-y-4" onSubmit={eliminar}>
+      {error && <Alert tone="error">{error}</Alert>}
+      <p class="text-sm text-slate-700">Se eliminará definitivamente <strong>#{salida.id_hex} · {salida.titulo}</strong>, su seguimiento, evento de calendario y documentos registrados en Drive. Las carpetas compartidas se conservan. Esta acción no se puede deshacer.</p>
+      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" class={BTN_PRIMARY} disabled={busy}>{busy ? 'Eliminando…' : 'Confirmar eliminación'}</button></div>
+    </form>
+  </Modal>
 }
 
 function SalidasGeneral({ tipos }: { tipos: TipoSalida[] }) {

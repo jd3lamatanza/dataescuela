@@ -20,6 +20,10 @@ async function callJson<T>(body: Record<string, unknown>): Promise<T> {
   return d as T
 }
 
+export async function eliminarSalida(salidaId: number, pin: string) {
+  await callJson<{ ok: boolean }>({ action: 'delete-salida', salida_id: salidaId, pin })
+}
+
 /** Sube un archivo directo a Google Drive (sin límite de tamaño) y lo registra en la salida. */
 export async function subirArchivo(salidaId: number, file: File, onProgress: (pct: number) => void) {
   const { upload_url } = await callJson<{ upload_url: string }>({ action: 'init', salida_id: salidaId, name: file.name, size: file.size, mime: file.type })
