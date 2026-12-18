@@ -3,11 +3,11 @@ import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { useAuth } from '../lib/auth'
 import { setParams, useRoute } from '../lib/router'
-import { abrirArchivo, abrirPdfFinal, CARGOS, ESTADOS, finalizarTramite, FORMATOS_ACEPTADOS, quitarArchivo, REVISTAS, subirLote, validarArchivo, type AdjuntoEscolar, type Disposicion, type DisposicionEscolar, type MensajeDisposicion, type MotivoDisposicion } from '../lib/disposiciones'
+import { abrirArchivo, abrirPdfFinal, CARGOS, eliminarDisposicion, ESTADOS, finalizarTramite, FORMATOS_ACEPTADOS, quitarArchivo, REVISTAS, subirLote, validarArchivo, type AdjuntoEscolar, type Disposicion, type DisposicionEscolar, type MensajeDisposicion, type MotivoDisposicion } from '../lib/disposiciones'
 import { SelectorEscuela, type Escuela } from './PreinscripcionEav'
 import { DisposicionSAD } from './DisposicionSAD'
 import type { ComponentChildren } from 'preact'
-import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, confirmar, toast, Toggle } from '../ui/kit'
+import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, RowMenu, Spinner, confirmar, toast, Toggle } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 
 interface Datos { registros: Disposicion[]; escuelas: Escuela[]; inspectores: string[]; motivos: MotivoDisposicion[] }
@@ -21,6 +21,14 @@ async function cargar(puedeEditar: boolean): Promise<Datos> {
     registros.push(...r.data as Disposicion[])
     if (r.data.length < 500) break
   }
+  const eliminaciones = new Set<number>()
+  for (let offset = 0; ; offset += 500) {
+    const r = await supabase.from('disposicion_eliminaciones').select('disposicion_id').range(offset, offset + 499)
+    if (r.error) throw r.error
+    for (const fila of r.data) eliminaciones.add(fila.disposicion_id)
+    if (r.data.length < 500) break
+  }
+  for (const registro of registros) registro.eliminando = eliminaciones.has(registro.id)
   if (!puedeEditar) return { registros, escuelas, inspectores: [], motivos: [] }
   for (let offset = 0; ; offset += 500) {
     const r = await supabase.from('escuelas').select('id,nombre,tipo,numero,codigo,localidad,eav,clave').order('clave').range(offset, offset + 499)
@@ -145,6 +153,7 @@ function Listado({ distrito }: { distrito: boolean }) {
   const [soloSinAbrir, setSoloSinAbrir] = useState(false)
   const [orden, setOrden] = useState('fecha-desc')
   const [editar, setEditar] = useState<Disposicion | 'nuevo' | null>(null)
+  const [eliminando, setEliminando] = useState<Disposicion | null>(null)
   const inspectores = useMemo(() => [...new Set((data?.registros ?? []).map((r) => r.inspector).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')), [data])
   const tipos = useMemo(() => [...new Set((data?.registros ?? []).map((r) => r.tipo).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')), [data])
   const hayFiltros = !!(fEstado || fInspector || fTipo || desde || hasta || soloSinAbrir)
@@ -238,8 +247,12 @@ function Listado({ distrito }: { distrito: boolean }) {
               <div class="flex flex-wrap items-center gap-2"><p class="font-semibold text-slate-900">{titulo(r)}</p><Badge tone={tono(r.estado)}>{estadoTexto(r.estado)}</Badge></div>
               <p class="mt-1 text-sm text-slate-500">{r.inspector} · {fecha(r.fecha_registro)}</p>
               {r.archivos.length > 0 && <p class="mt-1 text-xs text-slate-500">{r.archivos.length} {r.archivos.length === 1 ? 'probanza' : 'probanzas'}</p>}
+              {r.eliminando && <p class="mt-1 text-xs text-red-700">Eliminación pendiente: reintentá para completarla.</p>}
             </div>
-            <button type="button" class={BTN_SECONDARY} aria-label={`Abrir disposición ${r.id}`} onClick={() => void abrir(r)}><Icon name={distrito ? 'edit' : 'eye'} />{distrito ? 'Ver y editar' : 'Ver detalle'}</button>
+            {distrito ? <RowMenu flotante items={[
+              ...(!r.eliminando ? [{ label: 'Abrir y editar', icon: 'edit' as const, onClick: () => void abrir(r) }] : []),
+              { label: r.eliminando ? 'Reintentar eliminación' : 'Eliminar', danger: true, onClick: () => setEliminando(r) },
+            ]} /> : <button type="button" class={BTN_SECONDARY} aria-label={`Abrir disposición ${r.id}`} onClick={() => void abrir(r)}><Icon name="eye" />Ver detalle</button>}
           </li>)}
         </ul>
       </Card>}
@@ -247,8 +260,31 @@ function Listado({ distrito }: { distrito: boolean }) {
       {editar && (distrito || editar === 'nuevo'
         ? <Formulario registro={editar === 'nuevo' ? null : editar} data={data} distrito={distrito} onClose={() => setEditar(null)} onDone={() => { setEditar(null); reload() }} />
         : <Detalle registro={editar} onClose={() => { setEditar(null); reload() }} />)}
+      {eliminando && <EliminarDisposicion registro={eliminando} onClose={() => { setEliminando(null); reload() }} onDone={() => { setEliminando(null); reload() }} />}
     </>}
   </>
+}
+
+function EliminarDisposicion({ registro, onClose, onDone }: { registro: Disposicion; onClose(): void; onDone(): void }) {
+  const [pin, setPin] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const eliminar = async (e: Event) => {
+    e.preventDefault(); setError(''); setBusy(true)
+    try {
+      await eliminarDisposicion(registro.id, pin)
+      toast.ok('Disposición eliminada'); onDone()
+    } catch (e) { setPin(''); setError(e instanceof Error ? e.message : String(e)) }
+    finally { setBusy(false) }
+  }
+  return <Modal title="Eliminar disposición" onClose={busy ? () => {} : onClose}>
+    <form class="space-y-4" onSubmit={eliminar}>
+      {error && <Alert tone="error">{error}</Alert>}
+      <p class="text-sm text-slate-700">Se eliminará definitivamente la disposición <strong>#{registro.id}</strong>, su seguimiento, historial de envíos y archivos de Drive. Esta acción no se puede deshacer; los correos ya enviados no se pueden retirar.</p>
+      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" class={BTN_PRIMARY} disabled={busy}>{busy ? 'Eliminando…' : 'Confirmar eliminación'}</button></div>
+    </form>
+  </Modal>
 }
 
 function DatosDetalle({ registro: r }: { registro: Disposicion }) {

@@ -26,6 +26,63 @@ Deno.serve(async (req) => {
     if (authError || !who.user) throw new HttpError(401, 'Sesión inválida')
     const body = await req.json()
     const action = String(body?.action ?? '')
+    if (action === 'delete-disposition') {
+      const id = Number(body.disposicion_id)
+      if (!Number.isSafeInteger(id) || id < 1 || typeof body.pin !== 'string') throw new HttpError(400, 'Solicitud inválida.')
+      const { data: permitido, error: permisoError } = await user.rpc('disposiciones_permitido')
+      if (permisoError) throw permisoError
+      if (!permitido) throw new HttpError(403, 'Sin permiso')
+      const inicio = await user.rpc('disposicion_eliminar_iniciar', { p_id: id, p_pin: body.pin })
+      if (inicio.error) throw new HttpError(409, inicio.error.message)
+      if (inicio.data) throw new HttpError(400, String(inicio.data))
+      try {
+        const registrados = await admin.rpc('disposicion_eliminar_archivos', { p_id: id })
+        if (registrados.error) throw registrados.error
+        const ids = new Set<string>((registrados.data as { drive_file_id: string }[]).map((a) => a.drive_file_id))
+        const progreso = await admin.rpc('disposicion_eliminar_progreso', { p_id: id })
+        if (progreso.error) throw progreso.error
+        if (!Array.isArray(progreso.data) || progreso.data.some((v: unknown) => typeof v !== 'string')) throw new Error('Progreso de eliminación inválido.')
+        const borrados = new Set<string>(progreso.data)
+        const token = await tokenDrive()
+        for (const prefijo of [`dispo_${id}_`, `dispo_final_${id}_`]) {
+          let pagina = ''
+          do {
+            const params = new URLSearchParams({
+              q: `'${FOLDER}' in parents and name contains '${prefijo}'`,
+              fields: 'nextPageToken,files(id,name)', pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+            })
+            if (pagina) params.set('pageToken', pagina)
+            const respuesta = await fetch(`https://www.googleapis.com/drive/v3/files?${params}`, { headers: auth(token) })
+            if (!respuesta.ok) throw new Error('No se pudieron consultar los archivos en Drive.')
+            const lista = await respuesta.json()
+            if (!Array.isArray(lista.files)) throw new Error('Respuesta inválida de Google Drive.')
+            for (const archivo of lista.files) {
+              if (typeof archivo.id !== 'string' || typeof archivo.name !== 'string') throw new Error('Respuesta inválida de Google Drive.')
+              if (archivo.name.startsWith(prefijo)) ids.add(archivo.id)
+            }
+            if (lista.nextPageToken != null && typeof lista.nextPageToken !== 'string') throw new Error('Respuesta inválida de Google Drive.')
+            pagina = lista.nextPageToken ?? ''
+          } while (pagina)
+        }
+        for (const archivo of ids) {
+          if (borrados.has(archivo)) continue
+          const respuesta = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(archivo)}?supportsAllDrives=true`, {
+            method: 'DELETE', headers: auth(token),
+          })
+          if (respuesta.status === 404) throw new HttpError(409, 'No se pudo verificar un archivo en Drive. Revisá si existe y si la cuenta conserva acceso antes de reintentar.')
+          if (!respuesta.ok) throw new Error('No se pudo eliminar un archivo de Drive.')
+          const confirmado = await admin.rpc('disposicion_eliminar_progreso', { p_id: id, p_archivo: archivo })
+          if (confirmado.error) throw confirmado.error
+        }
+        const final = await admin.rpc('disposicion_eliminar_finalizar', { p_id: id })
+        if (final.error) throw final.error
+      } catch (e) {
+        console.error('Eliminación de disposición:', e instanceof Error ? e.message : String(e))
+        if (e instanceof HttpError) throw e
+        throw new HttpError(503, 'No se completó la eliminación. Algunos archivos podrían haberse eliminado; volvé a intentar con el PIN.')
+      }
+      return json({ ok: true })
+    }
     if (action === 'final-init' || action === 'final-register') {
       throw new HttpError(410, 'Actualizá la aplicación para aprobar con el nuevo circuito.')
     }

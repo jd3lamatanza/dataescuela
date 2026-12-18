@@ -11,7 +11,7 @@ export interface Disposicion {
   escuela_base_id: number | null; escuela_base_clave: string; escuela_base_nombre: string; escuela_base_fuera_distrital: boolean
   cargo_base: string; revista_base: string; fecha_desde: string; observaciones: string
   usuario: string; actualizada: string; archivos: ArchivoDisposicion[]
-  creado_areal: boolean; leida_at: string | null
+  creado_areal: boolean; leida_at: string | null; eliminando: boolean
 }
 export interface DisposicionEscolar { id: number; estado: string; fecha_registro: string; escuela_cubrir_nombre: string; cargo_cubrir: string; docente_nombre: string; inspector: string; pdf_disponible: boolean }
 export interface MensajeDisposicion { id: number; autor: string; rol: string; texto: string; created_at: string }
@@ -84,6 +84,10 @@ export async function subirLote(disposicionId: number, archivos: File[], seguimi
 
 export async function finalizarTramite(disposicionId: number) {
   await llamar({ action: 'approve', disposicion_id: disposicionId })
+}
+
+export async function eliminarDisposicion(disposicionId: number, pin: string) {
+  await llamar({ action: 'delete-disposition', disposicion_id: disposicionId, pin })
 }
 
 export async function abrirPdfFinal(id: number) {
