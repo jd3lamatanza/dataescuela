@@ -2,8 +2,11 @@ import { useMemo, useState } from 'preact/hooks'
 import { supabase } from '../lib/supabase'
 import { useAsync } from '../lib/hooks'
 import { useAuth } from '../lib/auth'
+import { setParams, useRoute } from '../lib/router'
 import { abrirArchivo, abrirPdfFinal, CARGOS, ESTADOS, finalizarTramite, FORMATOS_ACEPTADOS, quitarArchivo, REVISTAS, subirLote, validarArchivo, type AdjuntoEscolar, type Disposicion, type DisposicionEscolar, type MensajeDisposicion, type MotivoDisposicion } from '../lib/disposiciones'
 import { SelectorEscuela, type Escuela } from './PreinscripcionEav'
+import { DisposicionSAD } from './DisposicionSAD'
+import type { ComponentChildren } from 'preact'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, confirmar, toast, Toggle } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 
@@ -129,6 +132,7 @@ function DetalleEscolar({ registro, archivos, onClose }: { registro: Disposicion
 }
 
 function Listado({ distrito }: { distrito: boolean }) {
+  const { params } = useRoute()
   const { data, error, loading, reload } = useAsync(() => cargar(true), [])
   const [buscar, setBuscar] = useState('')
   const [pagina, setPagina] = useState(1)
@@ -171,12 +175,22 @@ function Listado({ distrito }: { distrito: boolean }) {
       if (error) return toast.error(error.message)
       reload()
     }
-    setEditar(r)
+    if (distrito) setParams({ disposicion: r.id })
+    else setEditar(r)
   }
 
+  const seleccion = distrito ? params.get('disposicion') : null
+  if (seleccion) {
+    if (loading && !data) return <Spinner />
+    if (error || !data) return <Alert tone="error">{error ?? 'No se pudo cargar la disposición.'}</Alert>
+    const registro = seleccion === 'nuevo' ? null : data.registros.find((r) => String(r.id) === seleccion)
+    if (registro === undefined) return <><PageHeader title="Disposición" /><Alert tone="error">La disposición no existe o no tenés acceso.</Alert><button type="button" class={`${BTN_SECONDARY} mt-3`} onClick={() => setParams({ disposicion: null })}>Volver al listado</button></>
+    return <Formulario key={seleccion} registro={registro} data={data} distrito pagina onClose={() => setParams({ disposicion: null })}
+      onDone={() => { setParams({ disposicion: null }); reload() }} onActualizado={reload} />
+  }
   return <>
     <PageHeader title="Disposiciones" subtitle="Registro y seguimiento de disposiciones por escuela."
-      actions={<button type="button" class={BTN_PRIMARY} disabled={!data || !!error} onClick={() => setEditar('nuevo')}><Icon name="plus" />Nueva disposición</button>} />
+      actions={<button type="button" class={BTN_PRIMARY} disabled={!data || !!error} onClick={() => distrito ? setParams({ disposicion: 'nuevo' }) : setEditar('nuevo')}><Icon name="plus" />Nueva disposición</button>} />
     {error && <div class="mb-3"><Alert tone="error">{error}</Alert></div>}
     {loading && !data ? <Spinner /> : data && <>
       <div class="mb-4 flex flex-wrap gap-2">
@@ -344,7 +358,15 @@ function CargasPendientes({ id }: { id: number }) {
   </div>
 }
 
-function Formulario({ registro, data, distrito, onClose, onDone }: { registro: Disposicion | null; data: Datos; distrito: boolean; onClose(): void; onDone(): void }) {
+function ContenedorFormulario({ pagina, titulo: nombre, onClose, children }: { pagina: boolean; titulo: string; onClose(): void; children: ComponentChildren }) {
+  if (!pagina) return <Modal title={nombre} onClose={onClose} wide>{children}</Modal>
+  return <div class="space-y-4">
+    <PageHeader title={nombre} subtitle="Gestión de la disposición" actions={<button type="button" class={BTN_SECONDARY} onClick={onClose}>Volver al listado</button>} />
+    {children}
+  </div>
+}
+
+function Formulario({ registro, data, distrito, pagina = false, onClose, onDone, onActualizado }: { registro: Disposicion | null; data: Datos; distrito: boolean; pagina?: boolean; onClose(): void; onDone(): void; onActualizado?(): void }) {
   const [f, setF] = useState({
     estado: registro?.estado ?? 'En proceso', inspector: registro?.inspector ?? '', email_jefatura: registro?.email_jefatura ?? '',
     docente_nombre: registro?.docente_nombre ?? '', docente_cuil: registro?.docente_cuil ?? '', docente_email: registro?.docente_email ?? '',
@@ -407,7 +429,9 @@ function Formulario({ registro, data, distrito, onClose, onDone }: { registro: D
   }
   const campo = (label: string, key: keyof typeof f, type = 'text') => <Lbl label={label}><input class={FIELD} type={type} required value={f[key]} onInput={(e) => actualizar(key, e.currentTarget.value)} /></Lbl>
   const select = (label: string, key: keyof typeof f, options: string[]) => <Lbl label={label}><select class={FIELD} required value={f[key]} onChange={(e) => actualizar(key, e.currentTarget.value)}><option value="">Seleccioná…</option>{options.map((v) => <option key={v} value={v}>{v}</option>)}</select></Lbl>
-  return <Modal title={registro ? `Disposición #${registro.id}` : 'Nueva disposición'} onClose={() => { if (!busy) onClose() }} wide>
+  return <ContenedorFormulario pagina={pagina} titulo={registro ? `Disposición #${registro.id}` : 'Nueva disposición'} onClose={() => { if (!busy) onClose() }}>
+    {pagina && registro && <DisposicionSAD registro={registro} onEnviado={() => onActualizado?.()} />}
+    {pagina && registro && <h2 class="mt-5 text-lg font-semibold text-slate-900">Gestión del trámite</h2>}
     {registro && <section class="mb-5 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
       <h3 class="font-semibold text-emerald-900">Finalizar trámite</h3>
       {registro.estado === 'Finalizada' ? <p class="mt-1 text-sm text-emerald-700">El trámite está aprobado.</p> : <>
@@ -463,6 +487,7 @@ function Formulario({ registro, data, distrito, onClose, onDone }: { registro: D
         } finally { setBusy(false) }
       }}>Guardar estado</button>
     </section>}
+    {pagina && <h2 class="mt-5 text-lg font-semibold text-slate-900">Datos y documentación</h2>}
     <form class="space-y-4" onSubmit={guardar}>
       {error && <Alert tone="error">{error}</Alert>}
       <div class="grid gap-3 sm:grid-cols-2">
@@ -509,5 +534,5 @@ function Formulario({ registro, data, distrito, onClose, onDone }: { registro: D
       {registro && <Seguimiento id={registro.id} />}
       <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY} disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button></div>
     </form>
-  </Modal>
+  </ContenedorFormulario>
 }
