@@ -5,9 +5,10 @@ import { useAsync, useDebounced } from '../../lib/hooks'
 import type { Table } from '../../lib/export'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, confirmar, EmptyState, FIELD, Modal, PageHeader, Pager, PAGE_SIZE, RowMenu, Spinner, toast, TabBar } from '../../ui/kit'
 import {
-  ARTICULACION_CODIGOS, ciclos, cicloActual, confirmada, destinoTxt, DestinoFields, EstadoBadge, estadoTxt, Exportar, ExternaModal, limpiarBusqueda,
+  ARTICULACION_CODIGOS, ciclos, cicloActual, confirmada, destinoTxt, DestinoFields, EstadoBadge, estadoTxt, Exportar, ExternaModal,
   NuevaIntervencion, puedeEgresar, puedeIngresar, VerIntervenciones, type Egresante,
 } from './common'
+import { leerPaginaTrayectorias, leerTrayectoriasParaExportar } from './trayectorias'
 
 interface Resumen { clave: string; nombre: string; cue: string; codigo: string; eg_total: number; eg_conf: number; ing_total: number; ing_conf: number }
 
@@ -88,45 +89,15 @@ function ListaTrayectorias({ rol }: { rol?: string }) {
   const dq = useDebounced(q)
   const [page, setPage] = useState(1)
   const [modal, setModal] = useState<{ k: 'nueva' | 'ver' | 'ext' | 'dest'; r: Egresante } | null>(null)
-  const nombres = useAsync(async () => {
-    const r = await supabase.rpc('articulacion_resumen', { p_ciclo: cicloActual() })
-    return new Map(((r.data ?? []) as Resumen[]).map((x) => [x.clave, x.nombre]))
-  })
-
-  const consulta = (count: boolean) => {
-    let s = supabase.from('egresantes').select('*', count ? { count: 'exact' } : undefined)
-    if (ciclo) s = s.eq('ciclo', ciclo)
-    if (codigo) s = s.eq('origen_codigo', codigo)
-    if (estado === 'pend') s = s.eq('ingresado', false).is('ext_escuela', null)
-    if (estado === 'conf') s = s.or('ingresado.eq.true,ext_escuela.not.is.null')
-    const t = limpiarBusqueda(dq)
-    if (t) s = s.or(['dni', 'nombre', 'curso', 'destino_nombre', 'ext_escuela', 'origen_clave', 'origen_cue'].map((k) => `${k}.ilike.%${t}%`).join(','))
-    if (orden === 'nombre') s = s.order('nombre')
-    else if (orden === 'dni') s = s.order('dni')
-    else if (orden === 'escuela') s = s.order('origen_clave').order('nombre')
-    else if (orden === 'estado') s = s.order('ingresado').order('ciclo', { ascending: false }).order('nombre')
-    else s = s.order('ciclo', { ascending: false }).order('origen_clave').order('nombre')
-    return s
-  }
-  const lista = useAsync(async () => {
-    const r = await consulta(true).range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1)
-    if (r.error) throw r.error
-    return { rows: r.data as Egresante[], total: r.count ?? 0 }
-  }, [ciclo, codigo, estado, orden, dq, page])
-  const pend = useAsync(async () => {
-    const r = await supabase.from('egresantes').select('id', { count: 'exact', head: true }).eq('ingresado', false).is('ext_escuela', null)
-    return r.count ?? 0
-  }, [lista.data])
-
-  const nom = (r: Egresante) => nombres.data?.get(r.origen_clave) ?? r.origen_clave
+  const filtros = { ciclo, codigo, estado, orden, busqueda: dq }
+  const lista = useAsync(() => leerPaginaTrayectorias(filtros, page, PAGE_SIZE), [ciclo, codigo, estado, orden, dq, page])
+  const nom = (r: Egresante) => lista.data?.nombres.get(r.origen_clave) ?? r.origen_clave
   const tabla = async (): Promise<Table> => {
-    const r = await consulta(false).limit(5000)
-    if (r.error) throw r.error
-    const rows = r.data as Egresante[]
+    const { rows, nombres } = await leerTrayectoriasParaExportar(filtros)
     return {
-      title: 'Trayectorias', subtitle: `${ciclo ? `Ciclo ${ciclo}` : 'Todos los ciclos'}${codigo ? ` · Nivel ${codigo}` : ''} · ${rows.length} registros`,
+      title: 'Trayectorias', subtitle: `${ciclo ? `Ciclo ${ciclo}` : 'Todos los ciclos'}${codigo ? ` · Nivel ${codigo}` : ''} · ${rows.length} registros${rows.length === 5000 ? ' (máximo de exportación)' : ''}`,
       headers: ['Ciclo', 'DNI', 'Estudiante', 'Curso', 'Escuela de origen', 'Escuela destino', 'Estado'], widths: [6, 10, 24, 7, 28, 28, 14],
-      rows: rows.map((x) => [String(x.ciclo), x.dni, x.nombre, x.curso, `${nom(x)} (${x.origen_clave})`, destinoTxt(x) || 'Sin completar', estadoTxt(x)]),
+      rows: rows.map((x) => [String(x.ciclo), x.dni, x.nombre, x.curso, `${nombres.get(x.origen_clave) ?? x.origen_clave} (${x.origen_clave})`, destinoTxt(x) || 'Sin completar', estadoTxt(x)]),
     }
   }
   const eliminar = async (r: Egresante) => {
@@ -139,13 +110,13 @@ function ListaTrayectorias({ rol }: { rol?: string }) {
   const puedeActuar = rol === 'distrital' || rol === 'areal'
   return (
     <>
-      <p class="mb-2 text-sm text-slate-600">{pend.data ? <><Badge tone="red">{pend.data}</Badge> trayectorias pendientes de inscripción.</> : 'No hay trayectorias pendientes.'} <span class="text-slate-400">· {lista.data?.total ?? 0} en el listado</span></p>
+      <p class="mb-2 text-sm text-slate-600">Las trayectorias se cargan página por página. Usá el filtro Estado para ver las pendientes. Las exportaciones incluyen hasta 5000 registros.</p>
       <div class="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto_auto_auto]">
         <input type="search" class={FIELD} placeholder="DNI, estudiante, escuela, CUE o curso" value={q} maxLength={80} onInput={(e) => { setQ(e.currentTarget.value); setPage(1) }} aria-label="Buscar" />
         <select class={FIELD} aria-label="Ciclo" value={ciclo} onChange={(e) => { setCiclo(Number(e.currentTarget.value)); setPage(1) }}><option value="0">Todos los ciclos</option>{ciclos().slice().reverse().map((y) => <option key={y} value={y}>{y}</option>)}</select>
         <select class={FIELD} aria-label="Nivel" value={codigo} onChange={(e) => { setCodigo(e.currentTarget.value); setPage(1) }}><option value="">Todos los niveles</option>{ARTICULACION_CODIGOS.filter(puedeEgresar).map((k) => <option key={k}>{k}</option>)}</select>
         <select class={FIELD} aria-label="Estado" value={estado} onChange={(e) => { setEstado(e.currentTarget.value); setPage(1) }}><option value="">Estado: todos</option><option value="pend">Pendientes</option><option value="conf">Confirmados</option></select>
-        <select class={FIELD} aria-label="Orden" value={orden} onChange={(e) => setOrden(e.currentTarget.value)}>{Object.entries(ORDEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+        <select class={FIELD} aria-label="Orden" value={orden} onChange={(e) => { setOrden(e.currentTarget.value); setPage(1) }}>{Object.entries(ORDEN).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
         <Exportar build={tabla} name="trayectorias" />
       </div>
       <Card>
@@ -171,7 +142,13 @@ function ListaTrayectorias({ rol }: { rol?: string }) {
           ))}</ul>
         )}
       </Card>
-      <Pager page={page} total={lista.data?.total ?? 0} onPage={setPage} />
+      <div class="mt-3 flex items-center justify-between text-sm text-slate-600">
+        <span>Página {page}</span>
+        <div class="flex gap-2">
+          <button type="button" class={BTN_SECONDARY} disabled={page <= 1 || lista.loading} onClick={() => setPage(page - 1)}>Anterior</button>
+          <button type="button" class={BTN_SECONDARY} disabled={lista.loading || !!lista.error || !lista.data?.siguiente} onClick={() => setPage(page + 1)}>Siguiente</button>
+        </div>
+      </div>
       {modal?.k === 'nueva' && <NuevaIntervencion r={modal.r} onClose={() => setModal(null)} onDone={lista.reload} />}
       {modal?.k === 'ver' && <VerIntervenciones r={modal.r} onClose={() => setModal(null)} />}
       {modal?.k === 'ext' && <ExternaModal r={modal.r} onClose={() => setModal(null)} onDone={lista.reload} />}
