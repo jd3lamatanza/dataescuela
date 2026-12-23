@@ -7,6 +7,7 @@ import { descargarProbanza, eliminarLabor, previsualizable, quitarArchivo, sincr
 import { descargarListado } from '../lib/laboresExport'
 import { Alert, BTN_PRIMARY, BTN_SECONDARY, Badge, Card, EmptyState, FIELD, Lbl, Modal, PAGE_SIZE, PageHeader, Pager, RowMenu, Spinner, Toggle, confirmar, toast } from '../ui/kit'
 import { Icon } from '../ui/Icon'
+import { ValidarPinJefatura } from '../ui/ValidarPinJefatura'
 
 export interface Archivo { id: number; nombre: string; mime: string | null; bytes: number | null; drive_file_id: string }
 export interface Labor {
@@ -235,25 +236,19 @@ function Detalle({ l, propia, distrito, onClose, onEstado }: { l: Labor; propia:
 function CambiarEstado({ l, onClose, onDone }: { l: Labor; onClose(): void; onDone(e: EstadoLabor): void }) {
   const [estado, setEstado] = useState<EstadoLabor>(l.estado)
   const [comentario, setComentario] = useState('')
-  const [pin, setPin] = useState('')
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [validar, setValidar] = useState(false)
   const requiere = estado !== 'Vista por JD3'
-  const submit = async (e: Event) => {
-    e.preventDefault(); setErr(''); setBusy(true)
+  if (validar) return <ValidarPinJefatura onClose={() => setValidar(false)} onSubmit={async (pin) => {
     const { data, error } = await supabase.rpc('labor_estado_cambiar', { p_id: l.id, p_estado: estado, p_comentario: comentario, p_pin: pin })
-    setBusy(false)
-    if (error) return setErr(error.message)
-    if (data) { setPin(''); return setErr(String(data)) }
+    if (error) throw error
+    if (data) throw new Error(String(data))
     toast.ok('Estado actualizado'); onDone(estado)
-  }
-  return <Modal title="Cambiar estado de la labor" onClose={busy ? () => {} : onClose}>
-    <form onSubmit={submit} class="space-y-4">
-      {err && <Alert tone="error">{err}</Alert>}
+  }} />
+  return <Modal title="Cambiar estado de la labor" onClose={onClose}>
+    <form onSubmit={(e) => { e.preventDefault(); setValidar(true) }} class="space-y-4">
       <Lbl label="Estado"><select class={FIELD} value={estado} onChange={(e) => setEstado(e.currentTarget.value as EstadoLabor)}>{ESTADOS_LABOR.map((x) => <option value={x.estado}>{x.estado}</option>)}</select></Lbl>
       <Lbl label={requiere ? 'Comentario (obligatorio)' : 'Comentario (opcional)'}><textarea class={`${FIELD} min-h-24 py-2`} value={comentario} maxLength={2000} required={requiere} onInput={(e) => setComentario(e.currentTarget.value)} /></Lbl>
-      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
-      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY} disabled={busy}><Icon name="check" />{busy ? 'Guardando…' : 'Confirmar'}</button></div>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} onClick={onClose}>Cancelar</button><button class={BTN_PRIMARY}><Icon name="check" />Confirmar</button></div>
     </form>
   </Modal>
 }

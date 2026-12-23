@@ -4,6 +4,8 @@ import { useAsync } from '../lib/hooks'
 import { mensaje } from './estadisticaDatos'
 import { Alert, BTN_PRIMARY, BTN_SECONDARY, Card, confirmar, EmptyState, FIELD, Lbl, Modal, PageHeader, RowMenu, Spinner, TabBar, toast, type TabItem } from '../ui/kit'
 import { Icon } from '../ui/Icon'
+import { PinJefatura } from '../ui/PinJefatura'
+import { ValidarPinJefatura } from '../ui/ValidarPinJefatura'
 
 interface DatosEmail {
   salidas_destino: string
@@ -134,33 +136,39 @@ function PinLabores() {
     if (r.error) throw r.error
     return r.data === true
   }, [])
-  const [anterior, setAnterior] = useState('')
   const [nuevo, setNuevo] = useState('')
   const [repetir, setRepetir] = useState('')
   const [err, setErr] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const [validar, setValidar] = useState(false)
   if (error) return <Alert tone="error">{error}</Alert>
   if (loading && data === undefined) return <Spinner />
-  const guardar = async (e: Event) => {
-    e.preventDefault(); setErr('')
-    if (nuevo !== repetir) return setErr('Los PIN nuevos no coinciden.')
-    setGuardando(true)
-    const r = await supabase.rpc('labor_pin_guardar', { p_nuevo: nuevo, p_anterior: data ? anterior : null })
-    setGuardando(false)
-    if (r.error) return setErr(r.error.message)
-    if (r.data) { setAnterior(''); return setErr(String(r.data)) }
-    setAnterior(''); setNuevo(''); setRepetir('')
+  const guardar = async (anterior: string | null) => {
+    const r = await supabase.rpc('labor_pin_guardar', { p_nuevo: nuevo, p_anterior: anterior })
+    if (r.error) throw r.error
+    if (r.data) throw new Error(String(r.data))
+    setNuevo(''); setRepetir(''); setValidar(false)
     toast.ok('PIN guardado'); reload()
+  }
+  const confirmar = async (e: Event) => {
+    e.preventDefault(); setErr('')
+    if (!/^[0-9]{6}$/.test(nuevo) || !/^[0-9]{6}$/.test(repetir)) return setErr('El PIN debe tener exactamente 6 números.')
+    if (nuevo !== repetir) return setErr('Los PIN nuevos no coinciden.')
+    if (data) return setValidar(true)
+    setGuardando(true)
+    try { await guardar(null) }
+    catch (error) { setErr(mensaje(error)) }
+    finally { setGuardando(false) }
   }
   return <Card title="PIN de labores" class="max-w-xl">
     <p class="mb-4 text-sm text-slate-600">Este PIN se solicita para cambiar el estado de una labor. {data ? 'Ya hay un PIN configurado; para cambiarlo ingresá el actual.' : 'Todavía no hay un PIN configurado: hasta que lo definas no se podrá cambiar el estado de las labores.'} Se guarda cifrado y no se vuelve a mostrar.</p>
-    <form onSubmit={guardar} class="space-y-4">
+    <form onSubmit={confirmar} class="space-y-4">
       {err && <Alert tone="error">{err}</Alert>}
-      {data && <Lbl label="PIN actual"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={anterior} onInput={(e) => setAnterior(e.currentTarget.value)} /></Lbl>}
-      <Lbl label="PIN nuevo (4 a 8 números)"><input class={FIELD} type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4,8}" maxLength={8} required value={nuevo} onInput={(e) => setNuevo(e.currentTarget.value)} /></Lbl>
-      <Lbl label="Repetir PIN nuevo"><input class={FIELD} type="password" inputMode="numeric" autoComplete="new-password" pattern="[0-9]{4,8}" maxLength={8} required value={repetir} onInput={(e) => setRepetir(e.currentTarget.value)} /></Lbl>
+      <PinJefatura label="PIN nuevo" value={nuevo} onChange={setNuevo} />
+      <PinJefatura label="Repetir PIN nuevo" value={repetir} onChange={setRepetir} />
       <div class="flex justify-end"><button class={BTN_PRIMARY} disabled={guardando}>{guardando ? 'Guardando…' : data ? 'Cambiar PIN' : 'Definir PIN'}</button></div>
     </form>
+    {validar && <ValidarPinJefatura onClose={() => setValidar(false)} onSubmit={guardar} />}
   </Card>
 }
 

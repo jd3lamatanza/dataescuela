@@ -10,6 +10,7 @@ import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND, ROLE_LABELS, type Role } from '../modules'
 import { Alert, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, RowMenu, Spinner, confirmar, toast } from '../ui/kit'
 import { Icon } from '../ui/Icon'
+import { ValidarPinJefatura } from '../ui/ValidarPinJefatura'
 import { col } from '../ui/Calendario'
 
 interface Estado { id: number; nombre: string; color: string; orden: number; activo: boolean }
@@ -163,22 +164,16 @@ function SalidasDistrital({ tipos }: { tipos: TipoSalida[] }) {
 }
 
 function EliminarSalida({ salida, onClose, onDone }: { salida: Salida; onClose(): void; onDone(): void }) {
-  const [pin, setPin] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const eliminar = async (e: Event) => {
-    e.preventDefault(); setError(''); setBusy(true)
-    try { await eliminarSalida(salida.id, pin); toast.ok('Salida eliminada'); onDone() }
-    catch (e) { setPin(''); setError(e instanceof Error ? e.message : String(e)) }
-    finally { setBusy(false) }
-  }
-  return <Modal title="Eliminar salida educativa" onClose={busy ? () => {} : onClose}>
-    <form class="space-y-4" onSubmit={eliminar}>
-      {error && <Alert tone="error">{error}</Alert>}
+  const [validar, setValidar] = useState(false)
+  if (validar) return <ValidarPinJefatura onClose={() => setValidar(false)} onSubmit={async (pin) => {
+    await eliminarSalida(salida.id, pin)
+    toast.ok('Salida eliminada'); onDone()
+  }} />
+  return <Modal title="Eliminar salida educativa" onClose={onClose}>
+    <div class="space-y-4">
       <p class="text-sm text-slate-700">Se eliminará definitivamente <strong>#{salida.id_hex} · {salida.titulo}</strong>, su seguimiento, evento de calendario y documentos registrados en Drive. Las carpetas compartidas se conservan. Esta acción no se puede deshacer.</p>
-      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
-      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" class={BTN_PRIMARY} disabled={busy}>{busy ? 'Eliminando…' : 'Confirmar eliminación'}</button></div>
-    </form>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} onClick={onClose}>Cancelar</button><button type="button" class={BTN_PRIMARY} onClick={() => setValidar(true)}>Confirmar eliminación</button></div>
+    </div>
   </Modal>
 }
 

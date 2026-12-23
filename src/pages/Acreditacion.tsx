@@ -10,6 +10,7 @@ import { descargar, XLSX_MIME } from '../lib/download'
 import { BRAND } from '../modules'
 import { Alert, Badge, BTN_PRIMARY, BTN_SECONDARY, Card, EmptyState, FIELD, Lbl, Modal, PageHeader, Pager, Spinner, confirmar, toast } from '../ui/kit'
 import { Icon, type IconKey } from '../ui/Icon'
+import { ValidarPinJefatura } from '../ui/ValidarPinJefatura'
 import { CamposAcreditacion } from './RegistroAcreditacion'
 import { useAuth } from '../lib/auth'
 import { go, useRoute } from '../lib/router'
@@ -372,24 +373,19 @@ function EditarAcreditado({ evento, persona, onClose, onDone }: { evento: string
 }
 
 function EliminarAcreditado({ evento, persona, onClose, onDone }: { evento: string; persona: Persona; onClose(): void; onDone(): void }) {
-  const [pin, setPin] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false)
-  const eliminar = async (e: Event) => {
-    e.preventDefault(); setError(''); setBusy(true)
-    try {
-      const r = await supabase.rpc('acreditacion_persona_eliminar', { p_evento: evento, p_persona: persona.id, p_pin: pin })
-      if (r.error) throw r.error
-      if (r.data) { setPin(''); setError(String(r.data)); return }
-      toast.ok('Acreditado eliminado'); onDone()
-    } catch (err) { setError(errorText(err)) } finally { setBusy(false) }
-  }
-  return <Modal title="Eliminar acreditado" onClose={busy ? () => {} : onClose}>
-    <form onSubmit={eliminar} class="space-y-4">
-      {error && <Alert tone="error">{error}</Alert>}
+  const [validar, setValidar] = useState(false)
+  if (validar) return <ValidarPinJefatura onClose={() => setValidar(false)} onSubmit={async (pin) => {
+    const r = await supabase.rpc('acreditacion_persona_eliminar', { p_evento: evento, p_persona: persona.id, p_pin: pin })
+    if (r.error) throw r.error
+    if (r.data) throw new Error(String(r.data))
+    toast.ok('Acreditado eliminado'); onDone()
+  }} />
+  return <Modal title="Eliminar acreditado" onClose={onClose}>
+    <div class="space-y-4">
       <p class="text-sm text-slate-700">Vas a eliminar a <strong>{persona.nombre}</strong> (DNI {persona.dni}) de este evento. Esta acción no se puede deshacer.</p>
       {persona.constancia_enviada_en && <Alert tone="warning">La constancia ya enviada no se puede retirar del correo del destinatario.</Alert>}
-      <Lbl label="PIN de Jefatura"><input class={FIELD} type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{4,8}" maxLength={8} required value={pin} onInput={(e) => setPin(e.currentTarget.value)} /></Lbl>
-      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancelar</button><button type="submit" class={BTN_PRIMARY} disabled={busy}><Icon name="trash" />{busy ? 'Eliminando…' : 'Confirmar eliminación'}</button></div>
-    </form>
+      <div class="flex justify-end gap-2"><button type="button" class={BTN_SECONDARY} onClick={onClose}>Cancelar</button><button type="button" class={BTN_PRIMARY} onClick={() => setValidar(true)}><Icon name="trash" />Confirmar eliminación</button></div>
+    </div>
   </Modal>
 }
 
